@@ -219,8 +219,8 @@ summed months):
 **Result.** Of 65 countries with a usable target and annual data: 7 have already met it, 19 are on
 pace and 39 are behind pace. Among the largest systems, the United States, Germany and Türkiye are
 on pace; India, Japan, Indonesia, Mexico, Spain, Australia and others are behind. Brazil (86.9%)
-already exceeds its 84.3% target. China has no renewable *share* target in the dataset (only
-capacity), so it is not in this comparison.
+already exceeds its 84.3% target. China has no usable renewable *share* target in the dataset, so it is
+not in this comparison.
 
 **Caveats that motivate the modelling step.**
 
