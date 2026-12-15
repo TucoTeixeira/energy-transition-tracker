@@ -230,11 +230,59 @@ not in this comparison.
   structural change.
 - Linear extrapolation ignores acceleration, which is typical of solar build-out.
 
+# Exploratory analysis: trend and seasonality (STL)
+
+*Snapshot of 2026-12-15. Script `analysis/R/stl_decomposition.R`, run by the* Statistical analysis
+*workflow; figures and `stl_summary.csv` are published to the `analysis-output` branch.*
+
+**Why.** The annual slopes above mix three things: long-run change, the yearly cycle (rain, wind,
+sun) and one-off shocks such as droughts. STL (Seasonal-Trend decomposition using Loess; Cleveland
+et al., 1990) splits the monthly renewable share into $y_t = T_t + S_t + R_t$ (trend + seasonal +
+remainder), which shows how much of the movement is structural.
+
+**Settings.** Monthly renewable share (`fct_generation_mix_monthly`, Ember's published shares) from
+January 2015 or the first month Ember publishes for the country; `s.window = 13` (the seasonal
+pattern may change slowly over the years) and robust fitting (shocks do not distort the trend).
+Months whose shares do not sum to 100 ± 1 p.p. would be dropped (DQ-05); none were, and every series
+is gap-free. Pilot countries: Brazil, Canada, India and Germany (large systems, different mixes).
+
+**Metrics.** Trend slope = OLS slope of $T_t$ over the last 60 months. Seasonal amplitude = max −
+min of $S_t$ over the last 36 months. Strength of trend and of seasonality (Wang, Smith & Hyndman,
+2006; Hyndman & Athanasopoulos, *FPP3*, §4.3):
+$F_T = \max(0, 1 - \text{Var}(R)/\text{Var}(T+R))$ and $F_S = \max(0, 1 - \text{Var}(R)/\text{Var}(S+R))$.
+
+| Country | Months | Trend now | Trend slope (p.p./yr) | Seasonal swing (p.p.) | Peak / trough | Remainder SD | $F_T$ | $F_S$ |
+|---|---|---|---|---|---|---|---|---|
+| Brazil | 2018-01 to 2026-10 | 89.8% | +0.20 | 3.9 | Apr / Nov | 2.58 | 0.65 | 0.28 |
+| Canada | 2015-01 to 2026-09 | 67.0% | −0.69 | 6.4 | Feb / Aug | 0.87 | 0.64 | 0.87 |
+| Germany | 2015-01 to 2026-11 | 61.4% | +3.82 | 14.8 | May / Nov | 3.70 | 0.89 | 0.54 |
+| India | 2019-01 to 2026-09 | 27.8% | +1.36 | 11.0 | Aug / Jan | 1.33 | 0.76 | 0.90 |
+
+**Findings.**
+
+- **Germany** has the strongest structural trend ($F_T$ = 0.89, +3.8 p.p./year), with a step up
+  in 2023 and a short pause in 2024–25.
+- **India** is dominated by a regular monsoon cycle ($F_S$ = 0.90, peak in August); the trend
+  accelerated from 2024.
+- **Canada** has a stable seasonal cycle but no upward trend: the trend fell about 3 p.p. in
+  2023–24, matching the drought that cut hydro output reported by Statistics Canada, and is
+  recovering in 2026. This confirms that Canada's negative annual slope is weather, not policy.
+- **Brazil**'s largest deviation is the 2021 water crisis (remainder down to −9.5 p.p.), followed
+  by a structural jump to about 90% in 2022 (wind and solar build-out plus hydro recovery).
+  Seasonality is weak ($F_S$ = 0.28) because hydro reservoirs smooth the rainy season.
+- Ember's monthly series start in 2018 for Brazil and 2019 for India, so those decompositions use
+  fewer seasonal cycles.
+
+**Caveats.** The trend at the last 6–12 months of each series is less stable (loess end effects) and
+can change as new months arrive; India's 2026 plateau should be read with that in mind. STL is
+descriptive: it does not give uncertainty or forecasts, which the next step adds.
+
 # Methods
 
-*Planned.* STL decomposition, change-point detection, ETS/ARIMA forecasts with 80% and 95%
+*Planned.* Change-point detection, ETS/ARIMA forecasts with 80% and 95%
 prediction intervals validated by time-series cross-validation, and target-attainment probabilities
-from simulated forecast paths.
+from simulated forecast paths. STL (above) is used to decide how each country's seasonality is
+modelled.
 
 # Limitations
 

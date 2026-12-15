@@ -21,7 +21,7 @@ out_dir <- if (length(args) >= 2) args[[2]] else "analysis/output"
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
 COUNTRIES <- c("BRA", "CAN", "IND", "DEU")
-START <- as.Date("2015-01-01")  # >= 10 full seasonal cycles for every selected country
+START <- as.Date("2015-01-01")  # or the first month Ember publishes (BRA 2018, IND 2019)
 S_WINDOW <- 13                  # lets the seasonal pattern evolve slowly; robust to outliers
 
 con <- dbConnect(duckdb(shared_home = FALSE))  # in-memory; reads the Parquet file
