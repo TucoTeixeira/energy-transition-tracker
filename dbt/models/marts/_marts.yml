@@ -11,6 +11,10 @@ models:
           Official source share of the country's monthly generation (0 to 1), as published by
           Ember. Falls back to share_computed only if Ember omits it (share_is_computed = true).
         data_tests: [not_null]
+      - name: is_small_system
+        description: >
+          True when the country's total generation that month is below 10 TWh. Monthly values for
+          these systems carry material rounding noise (DQ-03, DQ-05 in the technical report).
       - name: share_computed
         description: Share computed from rounded TWh values. Cross-check only; do not report.
 

@@ -108,6 +108,43 @@ Each entry records the issue, how it was detected, the evidence and the decision
 - **Decision (applies to the modelling layer, not yet built):** models use only months that are complete for the country being modelled; global or
   regional aggregates use only months in which all countries in the group have reported.
 
+## DQ-05 · Ember's published shares do not always sum to 100% {.unnumbered}
+
+- **Detected by:** dbt test `assert_shares_sum_to_one` after adopting Ember's published share
+  (DQ-03). In 3,256 of 11,900 country-months the shares of the nine generating sources summed to
+  more than Ember's own rounding tolerance (0.005 p.p. per source) away from 100%.
+- **Hypothesis tested and rejected:** Ember divides by a total different from the sum of sources.
+  The API's aggregate series "Total generation" equals the sum of the individual sources within
+  rounding in all 11,900 country-months (largest gap 0.03 TWh).
+- **Evidence:** the deviation is a small-system phenomenon:
+
+  | Country's monthly generation | Country-months | Shares do not sum to 100% | Largest deviation |
+  |---|---:|---:|---:|
+  | < 1 TWh | 2,322 | 1,923 | 2.18 p.p. |
+  | 1–10 TWh | 5,444 | 1,332 | 0.21 p.p. |
+  | 10–100 TWh | 3,574 | 1 | 0.03 p.p. |
+  | ≥ 100 TWh | 560 | 0 | 0.02 p.p. |
+
+- **What the literature and other users say:**
+  - Ember's [methodology](https://files.ember-energy.org/public-downloads/ember_electricity_data_methodology.pdf)
+    confirms that the share of generation excludes net imports (consistent with DQ-01 and DQ-03) but
+    documents no rounding or precision rules.
+  - Ember's public [API repository](https://github.com/ember-energy/ember-data-api) shows that both
+    `generation_twh` and `share_of_generation_pct` are stored as `DECIMAL(14,2)` and that the share
+    is computed upstream, in tables that are not public.
+  - The World Bank DIME team runs the same check on Ember data
+    ([mega-indicators](https://github.com/dime-worldbank/mega-indicators/blob/main/energy/energy_generation_consumption.py))
+    with a tolerance of 99–101% and attributes the failures they found to a missing "Other fossil"
+    series. That cause does not apply here: all nine sources are present.
+  - No source found explains the exact mechanism. **The root cause remains unconfirmed**; the most
+    likely explanation is precision handling inside Ember's pipeline for very small values.
+- **Decision:**
+  - Systems of 10 TWh/month or more: strict test (Ember rounding tolerance only); failure stops the
+    pipeline.
+  - Smaller systems: warn-only test with the World Bank's 99–101% tolerance.
+  - New column `is_small_system` (total generation < 10 TWh in the month) so analyses can treat
+    these monthly values as lower precision.
+
 # Methods
 
 *Planned.* STL decomposition, change-point detection, ETS/ARIMA forecasts with 80% and 95%
@@ -118,6 +155,10 @@ from simulated forecast paths.
 
 - Shares from the API are rounded to 0.01 p.p. and TWh to 0.01 TWh (see DQ-03).
 - Ember revises historical values; results always refer to the snapshot date stated in each output.
+- For small systems (< 10 TWh/month) published shares can deviate from 100% by up to about 2 p.p.
+  (DQ-05).
+- Per Ember's methodology, summing monthly values does not reproduce Ember's annual values, and
+  annual data is generally more accurate. Annual comparisons use the yearly dataset.
 
 # Reproducibility
 
