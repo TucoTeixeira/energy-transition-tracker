@@ -44,7 +44,7 @@ QUERIES = {
         from mix left join tgt t using (country_code)""",
     "2030 share targets that differ from Ember's summary sheet": """
         select country_code, country, renewable_share_target_pct as rebuilt_pct,
-               summary_sheet_value, method, recorded_as_fraction, review_status, collection_year
+               summary_sheet_value, method, fraction_fix, review_status, collection_year
         from main_marts.dim_targets_share_2030
         where summary_sheet_value is null
            or abs(renewable_share_target_pct - summary_sheet_value) > 0.01
