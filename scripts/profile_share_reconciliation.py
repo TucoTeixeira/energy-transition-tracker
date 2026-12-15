@@ -68,6 +68,40 @@ QUERIES = {
                      > 100 * (0.005 / gen_total + generation_twh * 0.005 * n_sources
                               / (gen_total * gen_total)) + 0.01) as beyond_rounding_bound
         from cmp where gen_total > 0""",
+    "Sum of Ember's shares per country-month (generating sources only)": """
+        with t as (
+            select entity_code, month, sum(share_of_generation_pct) as total_pct,
+                   count(*) as n, bool_or(has_net_imports) as has_net_imports
+            from cmp group by all
+        )
+        select case when abs(total_pct - 100) <= 0.005 * n then 'a) within rounding'
+                    when abs(total_pct - 100) <= 0.5 then 'b) off by <= 0.5 p.p.'
+                    when abs(total_pct - 100) <= 5 then 'c) off by 0.5-5 p.p.'
+                    else 'd) off by > 5 p.p.' end as bucket,
+               count(*) as country_months,
+               count(*) filter (where has_net_imports) as with_net_imports,
+               round(min(total_pct), 2) as min_total_pct, round(max(total_pct), 2) as max_total_pct
+        from t group by all order by all""",
+    "Country-months whose Ember shares do not sum to 100 (top 10 by deviation)": """
+        with t as (
+            select entity_code, month, sum(share_of_generation_pct) as total_pct,
+                   sum(generation_twh) as gen_twh, count(*) as n
+            from cmp group by all
+        )
+        select t.entity_code, t.month, round(t.total_pct, 2) as total_pct, t.gen_twh, t.n,
+               (select string_agg(
+                    series || '=' || generation_twh || '/' || share_of_generation_pct, ', ')
+                from cmp c where c.entity_code = t.entity_code and c.month = t.month) as detail
+        from t where abs(total_pct - 100) > 0.005 * n
+        order by abs(total_pct - 100) desc limit 10""",
+    "Deviating country-months by year": """
+        with t as (
+            select entity_code, month, sum(share_of_generation_pct) as total_pct, count(*) as n
+            from cmp group by all
+        )
+        select year(month) as year, count(*) as country_months,
+               count(*) filter (where abs(total_pct - 100) > 0.005 * n) as deviating
+        from t group by all order by year""",
     "Example: France, Dec 2025": """
         select series, generation_twh, share_of_generation_pct as ember_pct,
                round(h1_pct, 2) as h1_pct, round(h2_pct, 2) as h2_pct
