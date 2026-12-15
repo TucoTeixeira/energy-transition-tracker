@@ -1,0 +1,16 @@
+# Local Airflow for development and demos. Single container (standalone mode):
+# not a production deployment. Production runs on GitHub Actions.
+services:
+  airflow:
+    image: apache/airflow:3.4.1-python3.12
+    command: >
+      bash -c "pip install --no-cache-dir --quiet -e '/opt/project[transform]' && airflow standalone"
+    env_file: ../.env
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/project/airflow/dags
+      ETT_DATA_DIR: /opt/project/data
+    volumes:
+      - ..:/opt/project
+    ports:
+      - "127.0.0.1:8080:8080"   # bound to localhost only

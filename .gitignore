@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+
+# Secrets
+.env
+
+# Data (rebuilt by the pipeline; never committed)
+data/*
+!data/.gitkeep
+
+# dbt
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+dbt/.user.yml
+
+# Airflow (local)
+airflow/logs/
+airflow/airflow.db
+airflow/*.cfg
+
+# Quarto / R
+site/_site/
+site/.quarto/
+.Rproj.user/
+.Rhistory
+renv/library/

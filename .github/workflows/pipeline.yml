@@ -1,0 +1,52 @@
+name: Monthly pipeline
+
+on:
+  schedule:
+    - cron: "0 6 20 * *"   # 20th of each month, 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EMBER_API_KEY: ${{ secrets.EMBER_API_KEY }}
+      ETT_DATA_DIR: data
+    steps:
+      - name: Skip when the API key is not configured
+        id: guard
+        run: |
+          if [ -z "$EMBER_API_KEY" ]; then
+            echo "EMBER_API_KEY secret missing; skipping run."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.ready == 'true'
+      - uses: astral-sh/setup-uv@v6
+        if: steps.guard.outputs.ready == 'true'
+        with:
+          python-version: "3.12"
+      - if: steps.guard.outputs.ready == 'true'
+        run: uv sync --extra transform
+      - name: Ingest (bronze)
+        if: steps.guard.outputs.ready == 'true'
+        run: uv run ett ingest
+      - name: Transform and test (dbt)
+        if: steps.guard.outputs.ready == 'true'
+        run: uv run dbt build --project-dir dbt --profiles-dir dbt
+      - name: Keep the warehouse as an artifact
+        if: steps.guard.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: warehouse-${{ github.run_id }}
+          path: data/warehouse.duckdb
+          retention-days: 90

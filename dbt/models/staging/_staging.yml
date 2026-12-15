@@ -1,0 +1,16 @@
+version: 2
+
+models:
+  - name: stg_ember__generation_monthly
+    description: Monthly electricity generation by country and source, latest Ember snapshot.
+    columns:
+      - name: country_code
+        description: ISO 3166-1 alpha-3 code.
+        data_tests: [not_null]
+      - name: month
+        data_tests: [not_null]
+      - name: source
+        data_tests: [not_null]
+      - name: generation_twh
+        description: Generation in terawatt-hours. Must be non-negative.
+        data_tests: [not_null]
