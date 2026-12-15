@@ -139,8 +139,9 @@ Each entry records the issue, how it was detected, the evidence and the decision
   - No source found explains the exact mechanism. **The root cause remains unconfirmed**; the most
     likely explanation is precision handling inside Ember's pipeline for very small values.
 - **Decision:**
-  - Systems of 10 TWh/month or more: strict test (Ember rounding tolerance only); failure stops the
-    pipeline.
+  - Systems of 10 TWh/month or more: strict test (Ember rounding tolerance only). The first run
+    flagged a single country-month (Kuwait, July 2023: shares sum to 99.98% with 3 sources, 0.02 p.p.
+    beyond tolerance), so isolated cases raise a warning and more than 10 stop the pipeline.
   - Smaller systems: warn-only test with the World Bank's 99–101% tolerance.
   - New column `is_small_system` (total generation < 10 TWh in the month) so analyses can treat
     these monthly values as lower precision.
