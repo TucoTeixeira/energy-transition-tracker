@@ -65,7 +65,43 @@ def investigate(sheets: dict[str, pd.DataFrame]) -> None:
     print("\n### Metrics in raw_data_long\n")
     print(long["METRIC"].value_counts().to_frame().to_markdown())
 
-    for code in odd["country_code"]:
+    extra = ["HUN", "GBR", "TZA", "SVN"]  # flagged by the rebuilt-vs-summary cross-check
+    codes = list(dict.fromkeys([*odd["country_code"], *extra]))
+    print("\n### Share-of-generation records, 2030, all vintages, for reviewed countries\n")
+    rows = long[
+        long["COUNTRY_CODE"].isin(extra)
+        & (long["TARGET_YEAR"] == 2030)
+        & (long["METRIC"] == "share_of_generation_pct")
+    ]
+    print(
+        rows.sort_values(["COUNTRY_CODE", "NUMBER_OF_UPDATES", "FUEL_CATEGORY"]).to_markdown(
+            index=False
+        )
+    )
+    print("\n### Summary-sheet rows for reviewed countries\n")
+    print(
+        share[share["country_code"].isin(extra)]
+        .drop(columns=["ember_region", "unit"])
+        .to_markdown(index=False)
+    )
+    print("\n### INCLUDE_IN_TOOL for reviewed countries' sources\n")
+    print(
+        sources[sources["COUNTRY_CODE"].isin(extra)][
+            [
+                "SOURCE_ID",
+                "COUNTRY_CODE",
+                "SOURCE_NAME",
+                "PUBLISHER",
+                "SOURCE_TYPE",
+                "ANNOUNCEMENT_DATE",
+                "INCLUDE_IN_TOOL",
+                "LINK",
+                "SOURCE_SUMMARY",
+            ]
+        ].to_markdown(index=False)
+    )
+
+    for code in codes:
         print(f"\n### raw_data_long for {code} (target year 2030)\n")
         rows = long[(long["COUNTRY_CODE"] == code) & (long["TARGET_YEAR"] == 2030)]
         print(rows.sort_values(["METRIC", "FUEL_CATEGORY"]).to_markdown(index=False))
