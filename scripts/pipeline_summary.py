@@ -36,11 +36,19 @@ QUERIES = {
         order by twh desc""",
     "2030 share-target coverage of the countries in the generation data": """
         with mix as (select distinct country_code from main_marts.fct_generation_mix_monthly),
-             tgt as (select country_code from main_staging.stg_ember__targets_share)
+             tgt as (select country_code from main_marts.dim_targets_share_2030
+                     where review_status = 'ok')
         select count(*) filter (where t.country_code is not null) as with_share_target,
                count(*) filter (where t.country_code is null) as without_share_target,
                count(*) as countries_in_generation_data
         from mix left join tgt t using (country_code)""",
+    "2030 share targets that differ from Ember's summary sheet": """
+        select country_code, country, renewable_share_target_pct as rebuilt_pct,
+               summary_sheet_value, method, recorded_as_fraction, review_status, collection_year
+        from main_marts.dim_targets_share_2030
+        where summary_sheet_value is null
+           or abs(renewable_share_target_pct - summary_sheet_value) > 0.01
+        order by country_code""",
     "Largest net exporters, 2025 (TWh)": """
         select country, round(sum(net_imports_twh), 1) as net_imports_twh
         from main_marts.fct_net_imports_monthly where year(month) = 2025

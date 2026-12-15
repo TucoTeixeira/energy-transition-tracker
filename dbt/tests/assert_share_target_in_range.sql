@@ -1,6 +1,4 @@
--- A share target must lie between 0% and 100%. Known anomalies are under investigation (DQ-06),
--- so this warns for now.
-{{ config(severity='warn') }}
-select country_code, country, renewable_share_target_pct
-from {{ ref('stg_ember__targets_share') }}
-where is_share_out_of_range
+-- Final share targets must lie in (0, 100]. Strict: a failure stops the pipeline (DQ-06).
+select country_code, country, renewable_share_target_pct, published_value, method
+from {{ ref('dim_targets_share_2030') }}
+where renewable_share_target_pct <= 0 or renewable_share_target_pct > 100
