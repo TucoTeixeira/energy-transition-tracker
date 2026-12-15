@@ -277,6 +277,46 @@ $F_T = \max(0, 1 - \text{Var}(R)/\text{Var}(T+R))$ and $F_S = \max(0, 1 - \text{
 can change as new months arrive; India's 2026 plateau should be read with that in mind. STL is
 descriptive: it does not give uncertainty or forecasts, which the next step adds.
 
+# Forecast v1: ETS/ARIMA on the monthly share (not adopted)
+
+*Run of 2026-12-15, script `analysis/R/forecast_targets.R`. Recorded because it was tried and
+rejected; no result below is used for conclusions.*
+
+**Method.** Logit-transformed monthly renewable share; ETS and ARIMA selected automatically (AICc),
+seasonal naive as benchmark; rolling-origin cross-validation (horizons 1–24 months, a new origin
+every 3 months) to pick the model; 5,000 bootstrapped paths to December 2030, aggregated to an annual
+2030 share with a generation-weighted mean of the months; probability = share of paths ≥ target.
+On synthetic data with a known answer the 2030 medians were recovered within 0.2 p.p.
+
+**Results on real data.**
+
+| Country | Model | CV RMSE (p.p.): ETS / ARIMA / naive | 80% coverage | 2030 median (80% interval) | Target | P(meet) |
+|---|---|---|---|---|---|---|
+| Brazil | ETS(A,N,N) | 3.69 / 4.98 / 5.93 | 0.89 | 88.3 (67.1–96.7) | 84.3 | 0.64 |
+| Canada | ETS(M,Ad,A) | 2.06 / 2.08 / 2.16 | 0.68 | 66.3 (60.6–74.0) | 72.4 | 0.15 |
+| Germany | ETS(A,N,A) | 8.35 / 8.68 / 8.58 | 0.68 | 57.5 (44.9–69.5) | 75.0 | 0.03 |
+| India | ETS(A,Ad,A) | 3.53 / 3.97 / 4.27 | 0.79 | 25.1 (16.5–36.0) | 42.3 | 0.03 |
+
+**Why it is not adopted.**
+
+1. *No structural growth.* The selected models have no trend (Germany, Brazil) or a damped one
+   (India, Canada), so the 2030 medians sit at or below today's STL trend (Germany 57.5% vs a trend of
+   61.4% growing 3.8 p.p./year; India 25.1% vs 27.8%). Short-horizon cross-validation rewards models
+   that track the level and cannot see multi-year growth.
+2. *Barely better than the naive benchmark* for Canada and Germany, and 80% intervals cover only
+   68% of outcomes there (too narrow); Brazil's interval is so wide it is uninformative.
+3. *Monthly-to-annual aggregation bias.* The generation-weighted mean of actual monthly shares
+   differs from Ember's annual value by up to 1.6 (Brazil), 2.3 (Canada), 0.6 (Germany) and 3.1 p.p.
+   (India). Ember states the annual dataset is more accurate; comparing a monthly-based 2030 value with
+   a target set on annual figures would carry this bias.
+4. *One series mixes different drivers.* The share blends wind and solar (policy-driven growth) with
+   hydro (rainfall-driven). Published work models wind and solar growth as S-shaped (logistic)
+   curves, e.g. Cherp et al. (2021), *Nature Energy*, "National growth dynamics of wind and solar
+   power compared to the growth required for global climate targets".
+
+**Next.** Review how published work forecasts national renewable shares and target attainment
+before designing v2.
+
 # Methods
 
 *Planned.* Change-point detection, ETS/ARIMA forecasts with 80% and 95%
