@@ -2,8 +2,16 @@ version: 2
 
 models:
   - name: fct_generation_mix_monthly
-    description: Monthly generation mix by country and source with shares and clean-energy flags.
+    description: Monthly generation mix by country and source, with shares and clean-energy flags.
     columns:
+      - name: generation_twh
+        description: Generation in terawatt-hours. Must be non-negative.
       - name: share
         description: Source share of the country's monthly generation, between 0 and 1.
+        data_tests: [not_null]
+
+  - name: fct_net_imports_monthly
+    description: Monthly net electricity imports by country (negative means net exporter).
+    columns:
+      - name: net_imports_twh
         data_tests: [not_null]

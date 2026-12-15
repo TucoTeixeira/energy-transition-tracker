@@ -2,7 +2,9 @@ version: 2
 
 models:
   - name: stg_ember__generation_monthly
-    description: Monthly electricity generation by country and source, latest Ember snapshot.
+    description: >
+      Monthly electricity generation by country and series, latest Ember snapshot. Includes the
+      "Net imports" series (imports minus exports), which is not generation and can be negative.
     columns:
       - name: country_code
         description: ISO 3166-1 alpha-3 code.
@@ -10,7 +12,13 @@ models:
       - name: month
         data_tests: [not_null]
       - name: source
-        data_tests: [not_null]
+        description: Ember series. A new value fails the build so it is reviewed before use.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Bioenergy, Coal, Gas, Hydro, Nuclear, Other fossil, Other renewables,
+                         Solar, Wind, Net imports]
       - name: generation_twh
-        description: Generation in terawatt-hours. Must be non-negative.
+        description: Terawatt-hours. Negative only for "Net imports" (net exporter).
         data_tests: [not_null]
