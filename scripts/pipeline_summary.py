@@ -38,10 +38,15 @@ QUERIES = {
         select country, round(sum(net_imports_twh), 1) as net_imports_twh
         from main_marts.fct_net_imports_monthly where year(month) = 2025
         group by country order by net_imports_twh limit 5""",
-    "Our share vs Ember's published share (rows differing by more than 0.1 p.p.)": """
-        select count(*) filter (where abs(share * 100 - ember_share_pct) > 0.1) as mismatches,
+    "Computed share vs Ember's official share (rows beyond the rounding error bound)": """
+        select count(*) filter (where abs(share_computed - share) * 100
+                    > 100 * (0.005 / total_generation_twh
+                             + generation_twh * 0.005 * n_sources
+                               / (total_generation_twh * total_generation_twh)) + 0.01)
+                    as beyond_bound,
                count(*) as compared
-        from main_marts.fct_generation_mix_monthly where ember_share_pct is not null""",
+        from main_marts.fct_generation_mix_monthly
+        where not share_is_computed and total_generation_twh > 0""",
 }
 
 

@@ -7,8 +7,12 @@ models:
       - name: generation_twh
         description: Generation in terawatt-hours. Must be non-negative.
       - name: share
-        description: Source share of the country's monthly generation, between 0 and 1.
+        description: >
+          Official source share of the country's monthly generation (0 to 1), as published by
+          Ember. Falls back to share_computed only if Ember omits it (share_is_computed = true).
         data_tests: [not_null]
+      - name: share_computed
+        description: Share computed from rounded TWh values. Cross-check only; do not report.
 
   - name: fct_net_imports_monthly
     description: Monthly net electricity imports by country (negative means net exporter).

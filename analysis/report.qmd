@@ -1,0 +1,125 @@
+---
+title: "Energy Transition Tracker: Technical Report"
+subtitle: "Data, processing decisions, methods and limitations"
+author: "Arthur Teixeira"
+date: last-modified
+---
+
+::: {.callout-note}
+**Living document.** Sections are added as the project advances. Every data-processing decision is
+logged in @sec-quality with the evidence that motivated it, so any published number can be traced
+back to its source and treatment.
+:::
+
+# Objective
+
+Estimate, for each country, the probability of meeting its own 2030 renewable electricity target,
+using monthly generation data and probabilistic forecasts with explicit uncertainty.
+
+# Data
+
+| Source | Dataset | Granularity | License |
+|---|---|---|---|
+| [Ember API v1](https://ember-energy.org/data/api) | Electricity generation by source | Country × month × source | CC BY 4.0 |
+| Ember API v1 | Electricity generation by source | Country × year × source | CC BY 4.0 |
+| Ember API v1 | Carbon intensity of generation | Country × month | CC BY 4.0 |
+| Ember API v1 | Electricity demand | Country × year | CC BY 4.0 |
+
+**Ingestion.** Each pipeline run stores an immutable Parquet snapshot per dataset, partitioned by
+load date (bronze layer). Models always read the most recent snapshot; older snapshots are kept for
+traceability.
+
+**Coverage (snapshot of 2026-12-15).** Monthly generation: 97,774 raw records; after the treatments
+below, 78,861 country × month × source rows covering **88 countries from January 2000 to
+November 2026**.
+
+# Data quality and processing decisions {#sec-quality}
+
+Each entry records the issue, how it was detected, the evidence and the decision taken.
+
+## DQ-01 · Negative values in monthly generation {.unnumbered}
+
+- **Detected by:** dbt test `assert_generation_non_negative` on the first real run (2026-12-15),
+  which stopped the pipeline before the gold tables were built.
+- **Evidence:** all negative values (3,188 of 97,774 records in the profiled snapshot; minimum
+  −10.69 TWh, France, December 2025) come from a single series, **"Net imports"**. All nine
+  generating sources (bioenergy, coal, gas, hydro, nuclear, other fossil, other renewables, solar,
+  wind) have a minimum of exactly 0.
+- **Interpretation:** "Net imports" is a trade balance (imports minus exports), not generation. It
+  is negative whenever a country is a net exporter. The largest net exporters in 2025 were France
+  (−92.1 TWh), Sweden (−33.6), Norway (−22.4), China (−20.1) and the Netherlands (−14.0).
+- **Decision:** exclude "Net imports" from the generation mix (`fct_generation_mix_monthly`) and keep
+  it in a dedicated table (`fct_net_imports_monthly`) for trade analysis. The non-negativity test now
+  applies to generating sources only.
+- **Side effect fixed:** the first version of the mix summed "Net imports" into total generation,
+  which biased every share downward for net importers and upward for net exporters.
+
+## DQ-02 · Identifying countries versus regional aggregates {.unnumbered}
+
+- **Issue:** the API returns aggregates (World, EU, G20 and others) alongside countries. The first
+  version identified aggregates by a missing country code, an indirect rule.
+- **Evidence:** the API exposes an explicit flag, `is_aggregate_entity`. In the profiled snapshot,
+  11 entities without a country code account for 11,039 records.
+- **Decision:** filter on `is_aggregate_entity = false` (and `is_aggregate_series = false`), relying
+  on the publisher's own flag.
+
+## DQ-03 · Shares differ from Ember's published shares: rounding {.unnumbered}
+
+- **Detected by:** a reconciliation test comparing our share (source TWh ÷ total TWh) with
+  Ember's published `share_of_generation_pct`. 17,936 of 78,861 rows differed by more than
+  0.1 percentage points.
+- **Hypotheses tested:**
+  - H1: Ember's denominator is total generation (our definition). Matches 60,926 rows (77%).
+  - H2: Ember's denominator is generation plus net imports. Matches 39,627 rows (50%), and only
+    21,439 of the 55,984 rows where a net imports value exists. **Rejected.**
+- **Evidence for rounding:** the API publishes TWh rounded to 0.01. Mismatches concentrate in small
+  power systems:
+
+  | Country's monthly generation | Rows | Rows with mismatch > 0.1 p.p. |
+  |---|---:|---:|
+  | < 1 TWh | 11,932 | 69.6% |
+  | 1–10 TWh | 34,893 | 27.6% |
+  | 10–100 TWh | 27,178 | 11 rows (0.04%) |
+  | ≥ 100 TWh | 4,858 | 0% |
+
+  With each published value off by at most 0.005 TWh, the worst-case error of a share
+  $s = g/T$ computed from $n$ rounded sources is
+
+  $$
+  |\Delta s| \le 100\left(\frac{0.005}{T} + \frac{0.005\,n\,g}{T^2}\right) \text{ p.p.}
+  $$
+
+  plus 0.01 p.p. for Ember rounding its own share. Only **12 of 78,861 rows (0.015%)** exceed this
+  bound, so rounding explains virtually all of the discrepancy.
+- **Decision:** use Ember's published share as the official `share` (computed by the publisher on
+  unrounded values) and keep our computed share as `share_computed`, a cross-check only. The
+  reconciliation test (`assert_share_within_rounding_bound`) warns when any row exceeds the bound and
+  fails the build above 50 rows, which would signal an upstream change.
+- **Implication for modelling:** monthly values for very small systems carry rounding noise that can
+  dominate their month-to-month variation. This is taken into account when choosing which countries
+  are modelled at monthly frequency.
+
+## DQ-04 · Incomplete recent months {.unnumbered}
+
+- **Evidence:** countries publish with different lags. In the snapshot of 2026-12-15, the number of
+  countries reporting was 78 for June 2026, 63 for September, 51 for October and 32 for November.
+- **Risk:** aggregating or modelling the latest months as if complete would show an artificial drop
+  in generation.
+- **Decision (applies to the modelling layer, not yet built):** models use only months that are complete for the country being modelled; global or
+  regional aggregates use only months in which all countries in the group have reported.
+
+# Methods
+
+*Planned.* STL decomposition, change-point detection, ETS/ARIMA forecasts with 80% and 95%
+prediction intervals validated by time-series cross-validation, and target-attainment probabilities
+from simulated forecast paths.
+
+# Limitations
+
+- Shares from the API are rounded to 0.01 p.p. and TWh to 0.01 TWh (see DQ-03).
+- Ember revises historical values; results always refer to the snapshot date stated in each output.
+
+# Reproducibility
+
+All transformations are in `dbt/models`, all data tests in `dbt/tests`, and the diagnostics behind
+each decision in `scripts/profile_*.py` (run with the *Explore data* workflow).

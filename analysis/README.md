@@ -1,4 +1,5 @@
-# Statistical analysis (R + Quarto)
+# Analysis and technical report
 
-Planned: STL decomposition, change-point detection, ETS/ARIMA forecasts with prediction intervals and
-target-attainment probabilities. Reads the gold tables from `data/warehouse.duckdb`.
+- `report.qmd`: technical report (Quarto). Data sources, the data-quality log with the evidence
+  behind every processing decision, methods and limitations. Render with `quarto render analysis/report.qmd`.
+- Statistical models (R) will be added here.
