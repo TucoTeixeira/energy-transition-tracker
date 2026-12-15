@@ -24,11 +24,14 @@ create view denoms as
 select entity_code, month,
        sum(generation_twh) filter (where series <> 'Net imports')          as gen_total,
        sum(generation_twh)                                                 as supply_total,
-       count(*) filter (where series = 'Net imports')                      as has_net_imports
+       count(*) filter (where series = 'Net imports')                      as has_net_imports,
+       count(*) filter (where series <> 'Net imports')                     as n_sources
 from rows group by all;
 
 create view cmp as
 select r.*, d.has_net_imports > 0 as has_net_imports,
+       d.gen_total,
+       d.n_sources,
        100 * r.generation_twh / nullif(d.gen_total, 0)    as h1_pct,
        100 * r.generation_twh / nullif(d.supply_total, 0) as h2_pct
 from rows r join denoms d using (entity_code, month)
@@ -48,6 +51,23 @@ QUERIES = {
                count(*) filter (where abs(h1_pct - share_of_generation_pct) <= 0.1) as h1_match,
                count(*) filter (where abs(h2_pct - share_of_generation_pct) <= 0.1) as h2_match
         from cmp group by all order by all""",
+    "H1 mismatches by size of the country's monthly generation (rounding check)": """
+        select case when gen_total < 1 then 'a) < 1 TWh'
+                    when gen_total < 10 then 'b) 1-10 TWh'
+                    when gen_total < 100 then 'c) 10-100 TWh'
+                    else 'd) >= 100 TWh' end as monthly_generation,
+               count(*) as compared,
+               count(*) filter (where abs(h1_pct - share_of_generation_pct) > 0.1) as h1_mismatch,
+               round(100.0 * h1_mismatch / compared, 1) as mismatch_pct
+        from cmp group by all order by all""",
+    "H1 mismatches beyond the worst-case error from 2-decimal rounding": """
+        -- generation_twh is published rounded to 0.01 TWh (error <= 0.005 per value), so the
+        -- share g/T can be off by up to 100 * (0.005 / T + g * 0.005 * n / T^2) p.p.
+        select count(*) as compared,
+               count(*) filter (where abs(h1_pct - share_of_generation_pct)
+                     > 100 * (0.005 / gen_total + generation_twh * 0.005 * n_sources
+                              / (gen_total * gen_total)) + 0.01) as beyond_rounding_bound
+        from cmp where gen_total > 0""",
     "Example: France, Dec 2025": """
         select series, generation_twh, share_of_generation_pct as ember_pct,
                round(h1_pct, 2) as h1_pct, round(h2_pct, 2) as h2_pct
