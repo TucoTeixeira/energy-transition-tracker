@@ -49,6 +49,31 @@ QUERIES = {
         where summary_sheet_value is null
            or abs(renewable_share_target_pct - summary_sheet_value) > 0.01
         order by country_code""",
+    "Countries with annual data per year (last 4 years)": """
+        select year, count(*) as countries
+        from main_marts.fct_renewable_share_annual
+        group by year order by year desc limit 4""",
+    "Distance to the 2030 renewable share target (countries with a target)": """
+        select status_at_historical_pace as status, count(*) as countries
+        from main_marts.fct_target_gap_2030 group by all order by all""",
+    "Target gap: largest systems and Brazil": """
+        select country, latest_year, round(latest_share_pct, 1) as share_pct,
+               round(target_2030_pct, 1) as target_pct, round(gap_pp, 1) as gap_pp,
+               round(required_pace_pp_per_year, 2) as required_pp_yr,
+               round(historical_pace_pp_per_year, 2) as historical_pp_yr,
+               round(historical_pace_se, 2) as se, n_years, status_at_historical_pace as status
+        from main_marts.fct_target_gap_2030
+        where country = 'Brazil' or latest_generation_twh >= 200
+        order by latest_generation_twh desc""",
+    "Furthest behind: required pace minus historical pace (top 10)": """
+        select country, round(latest_share_pct, 1) as share_pct,
+               round(target_2030_pct, 1) as target_pct,
+               round(required_pace_pp_per_year, 2) as required_pp_yr,
+               round(historical_pace_pp_per_year, 2) as historical_pp_yr,
+               round(historical_pace_se, 2) as se
+        from main_marts.fct_target_gap_2030
+        where status_at_historical_pace = 'behind_pace'
+        order by required_pace_pp_per_year - historical_pace_pp_per_year desc limit 10""",
     "Largest net exporters, 2025 (TWh)": """
         select country, round(sum(net_imports_twh), 1) as net_imports_twh
         from main_marts.fct_net_imports_monthly where year(month) = 2025

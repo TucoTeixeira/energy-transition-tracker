@@ -33,3 +33,17 @@ models:
       - name: renewable_share_target_pct
         description: Target share of renewables in electricity generation in 2030, in percent.
         data_tests: [not_null]
+
+  - name: stg_ember__generation_yearly
+    description: Yearly electricity generation by country and series, latest Ember snapshot.
+    columns:
+      - name: country_code
+        data_tests: [not_null]
+      - name: year
+        data_tests: [not_null]
+      - name: source
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Bioenergy, Coal, Gas, Hydro, Nuclear, Other fossil, Other renewables,
+                         Solar, Wind, Net imports]

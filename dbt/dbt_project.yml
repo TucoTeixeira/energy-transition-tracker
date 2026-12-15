@@ -13,6 +13,8 @@ clean-targets: ["target", "dbt_packages"]
 vars:
   # Bronze lives outside the dbt project; override with --vars when needed.
   bronze_dir: "{{ env_var('ETT_DATA_DIR', 'data') }}/bronze"
+  # Last calendar year with complete annual data for all countries. Review every January.
+  last_complete_year: 2025
 
 models:
   energy_transition:

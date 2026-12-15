@@ -39,3 +39,17 @@ models:
           - accepted_values:
               arguments:
                 values: [ok, uncertain]
+
+  - name: fct_renewable_share_annual
+    description: Annual renewable and wind+solar share of generation per country (Ember shares).
+    columns:
+      - name: renewable_share_pct
+        description: Hydro, wind, solar, bioenergy and other renewables, in percent of generation.
+
+  - name: fct_target_gap_2030
+    description: >
+      Exploratory distance to the 2030 renewable share target: gap, required pace and the
+      historical pace (OLS slope over the last 5 years, with standard error). Not a forecast.
+    columns:
+      - name: country_code
+        data_tests: [not_null, unique]
