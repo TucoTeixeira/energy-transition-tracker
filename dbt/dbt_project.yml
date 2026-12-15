@@ -29,6 +29,8 @@ models:
 seeds:
   energy_transition:
     +schema: seeds
+    target_reviews:
+      +column_types: {country_code: varchar, status: varchar, note: varchar}
 
 flags:
   send_anonymous_usage_stats: false
