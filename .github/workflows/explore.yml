@@ -1,0 +1,25 @@
+name: Explore data (manual)
+
+# Read-only diagnostics on a fresh Ember snapshot. Results appear in the run's summary page.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EMBER_API_KEY: ${{ secrets.EMBER_API_KEY }}
+      ETT_DATA_DIR: data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --group explore
+      - run: uv run ett ingest --dataset generation_monthly
+      - name: Profile negative generation
+        run: uv run python scripts/profile_negatives.py | tee -a "$GITHUB_STEP_SUMMARY"
