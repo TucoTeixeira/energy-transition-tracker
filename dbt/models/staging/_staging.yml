@@ -22,3 +22,14 @@ models:
       - name: generation_twh
         description: Terawatt-hours. Negative only for "Net imports" (net exporter).
         data_tests: [not_null]
+
+  - name: stg_ember__targets_share
+    description: >
+      National 2030 renewable share targets from Ember's Global Renewable Power Sector Targets
+      2030 spreadsheet (CC BY 4.0). One row per country (the EU appears as one entity).
+    columns:
+      - name: country_code
+        data_tests: [not_null, unique]
+      - name: renewable_share_target_pct
+        description: Target share of renewables in electricity generation in 2030, in percent.
+        data_tests: [not_null]

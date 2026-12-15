@@ -9,6 +9,7 @@ import sys
 from ett.config import ConfigError, load_settings
 from ett.datasets import DATASETS
 from ett.ingest import ingest
+from ett.targets import ingest_targets
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -17,6 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ingest = sub.add_parser("ingest", help="Pull Ember data into the bronze layer")
     p_ingest.add_argument("--dataset", action="append", choices=sorted(DATASETS))
     p_ingest.add_argument("--start-date", default="2000")
+    sub.add_parser("ingest-targets", help="Pull Ember's 2030 renewable targets into bronze")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -28,8 +30,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "ingest":
         rows = ingest(settings, args.dataset, start_date=args.start_date)
-        for name, n in rows.items():
-            print(f"{name}: {n} rows")
+    else:
+        rows = ingest_targets(settings)
+    for name, n in rows.items():
+        print(f"{name}: {n} rows")
     return 0
 
 

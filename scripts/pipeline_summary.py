@@ -34,6 +34,13 @@ QUERIES = {
         from y
         where country = 'Brazil' or twh >= (select quantile_disc(twh, 0.95) from y)
         order by twh desc""",
+    "2030 share-target coverage of the countries in the generation data": """
+        with mix as (select distinct country_code from main_marts.fct_generation_mix_monthly),
+             tgt as (select country_code from main_staging.stg_ember__targets_share)
+        select count(*) filter (where t.country_code is not null) as with_share_target,
+               count(*) filter (where t.country_code is null) as without_share_target,
+               count(*) as countries_in_generation_data
+        from mix left join tgt t using (country_code)""",
     "Largest net exporters, 2025 (TWh)": """
         select country, round(sum(net_imports_twh), 1) as net_imports_twh
         from main_marts.fct_net_imports_monthly where year(month) = 2025

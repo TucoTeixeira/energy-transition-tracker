@@ -45,7 +45,43 @@ def main() -> int:
         if not brazil.empty:
             print("\nRows mentioning Brazil:\n")
             print(brazil.to_markdown(index=False))
+    investigate(sheets)
     return 0
+
+
+def investigate(sheets: dict[str, pd.DataFrame]) -> None:
+    share = sheets["share_target_wide"]
+    long = sheets["raw_data_long"]
+    sources = sheets["sources"]
+
+    print("\n## Anomaly investigation\n")
+    print("### Distribution of res_share_target\n")
+    print(share["res_share_target"].describe().to_frame().to_markdown())
+
+    odd = share[(share["res_share_target"] > 100) | (share["res_share_target"] <= 1)]
+    print("\n### Share targets above 100% or at most 1%\n")
+    print(odd.drop(columns=["ember_region", "target_year", "unit"]).to_markdown(index=False))
+
+    print("\n### Metrics in raw_data_long\n")
+    print(long["METRIC"].value_counts().to_frame().to_markdown())
+
+    for code in odd["country_code"]:
+        print(f"\n### raw_data_long for {code} (target year 2030)\n")
+        rows = long[(long["COUNTRY_CODE"] == code) & (long["TARGET_YEAR"] == 2030)]
+        print(rows.sort_values(["METRIC", "FUEL_CATEGORY"]).to_markdown(index=False))
+        ids = rows["SOURCE_ID"].unique()
+        print(f"\n### Sources for {code}\n")
+        cols = [
+            "SOURCE_ID",
+            "SOURCE_NAME",
+            "PUBLISHER",
+            "SOURCE_TYPE",
+            "ANNOUNCEMENT_DATE",
+            "LINK",
+            "SOURCE_SUMMARY",
+            "NOTES",
+        ]
+        print(sources[sources["SOURCE_ID"].isin(ids)][cols].to_markdown(index=False))
 
 
 if __name__ == "__main__":

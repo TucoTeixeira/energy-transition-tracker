@@ -30,9 +30,16 @@ def energy_transition_monthly():
 
         return ingest(load_settings())
 
+    @task
+    def ingest_targets_bronze() -> dict[str, int]:
+        from ett.config import load_settings
+        from ett.targets import ingest_targets
+
+        return ingest_targets(load_settings())
+
     transform = BashOperator(task_id="dbt_build", bash_command=DBT, cwd="/opt/project")
 
-    ingest_bronze() >> transform
+    [ingest_bronze(), ingest_targets_bronze()] >> transform
 
 
 energy_transition_monthly()

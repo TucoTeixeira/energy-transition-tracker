@@ -40,6 +40,9 @@ jobs:
       - name: Ingest (bronze)
         if: steps.guard.outputs.ready == 'true'
         run: uv run ett ingest
+      - name: Ingest 2030 targets (bronze)
+        if: steps.guard.outputs.ready == 'true'
+        run: uv run ett ingest-targets
       - name: Transform and test (dbt)
         if: steps.guard.outputs.ready == 'true'
         run: uv run dbt build --project-dir dbt --profiles-dir dbt
