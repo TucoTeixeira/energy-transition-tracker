@@ -94,6 +94,30 @@ QUERIES = {
                 from cmp c where c.entity_code = t.entity_code and c.month = t.month) as detail
         from t where abs(total_pct - 100) > 0.005 * n
         order by abs(total_pct - 100) desc limit 10""",
+    "Ember share-sum deviation by size of the country's monthly generation": """
+        with t as (
+            select entity_code, month, sum(share_of_generation_pct) as total_pct,
+                   sum(generation_twh) as gen_twh, count(*) as n
+            from cmp group by all
+        )
+        select case when gen_twh < 1 then 'a) < 1 TWh' when gen_twh < 10 then 'b) 1-10 TWh'
+                    when gen_twh < 100 then 'c) 10-100 TWh' else 'd) >= 100 TWh' end as size,
+               count(*) as country_months,
+               count(*) filter (where abs(total_pct - 100) > 0.005 * n) as deviating,
+               round(max(abs(total_pct - 100)), 3) as max_dev_pp
+        from t group by all order by all""",
+    "Deviating country-months in systems >= 10 TWh (top 5 by deviation)": """
+        with t as (
+            select entity_code, month, sum(share_of_generation_pct) as total_pct,
+                   sum(generation_twh) as gen_twh, count(*) as n
+            from cmp group by all
+        )
+        select t.entity_code, t.month, round(t.total_pct, 3) as total_pct, t.gen_twh, t.n,
+               (select string_agg(series || '=' || generation_twh || '/'
+                                  || share_of_generation_pct, ', ')
+                from cmp c where c.entity_code = t.entity_code and c.month = t.month) as detail
+        from t where gen_twh >= 10 and abs(total_pct - 100) > 0.005 * n
+        order by abs(total_pct - 100) desc limit 5""",
     "Deviating country-months by year": """
         with t as (
             select entity_code, month, sum(share_of_generation_pct) as total_pct, count(*) as n
