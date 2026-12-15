@@ -199,6 +199,37 @@ Each entry records the issue, how it was detected, the evidence and the decision
   warn-only cross-check against the summary sheet, which lists exactly these nine countries. A
   review seed (`dbt/seeds/target_reviews.csv`) can mark any country as uncertain to exclude it.
 
+# Exploratory analysis: distance to the 2030 targets
+
+*Snapshot of 2026-12-15. Exploratory only: a straight-line extrapolation, not a forecast.*
+
+**Definitions** (model `fct_target_gap_2030`, annual data, which Ember considers more accurate than
+summed months):
+
+- Renewable share = hydro + wind + solar + bioenergy + other renewables, in % of generation
+  (Ember's published shares; nuclear and net imports excluded).
+- Latest year = the most recent complete year available for the country, capped at 2025
+  (`last_complete_year`). 2025 annual data exists for 95 countries versus 194 for 2024, so the
+  latest year differs between countries.
+- Gap = target − latest share (p.p.). Required pace = gap ÷ (2030 − latest year), in p.p. per year.
+- Historical pace = OLS slope of the renewable share over the last 5 years, reported with its
+  standard error $\text{SE}(\hat\beta) = \sqrt{\hat\sigma^2 / S_{xx}}$, $\hat\sigma^2 = \text{SSE}/(n-2)$.
+- Status: *already met*, *on pace* (historical ≥ required) or *behind pace*.
+
+**Result.** Of 65 countries with a usable target and annual data: 7 have already met it, 19 are on
+pace and 39 are behind pace. Among the largest systems, the United States, Germany and Türkiye are
+on pace; India, Japan, Indonesia, Mexico, Spain, Australia and others are behind. Brazil (86.9%)
+already exceeds its 84.3% target. China has no renewable *share* target in the dataset (only
+capacity), so it is not in this comparison.
+
+**Caveats that motivate the modelling step.**
+
+- Five annual points give imprecise slopes (e.g. Brazil 1.93 ± 1.34 p.p./year).
+- Hydro-heavy systems are dominated by rainfall: Canada's slope is negative (−1.01 p.p./year) in a
+  period of droughts, not because of a policy reversal. A linear trend cannot separate weather from
+  structural change.
+- Linear extrapolation ignores acceleration, which is typical of solar build-out.
+
 # Methods
 
 *Planned.* STL decomposition, change-point detection, ETS/ARIMA forecasts with 80% and 95%
