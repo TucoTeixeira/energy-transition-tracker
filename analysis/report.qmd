@@ -24,6 +24,7 @@ using monthly generation data and probabilistic forecasts with explicit uncertai
 | Ember API v1 | Electricity generation by source | Country × year × source | CC BY 4.0 |
 | Ember API v1 | Carbon intensity of generation | Country × month | CC BY 4.0 |
 | Ember API v1 | Electricity demand | Country × year | CC BY 4.0 |
+| [Ember Global Renewable Power Sector Targets 2030](https://ember-energy.org/data/global-renewable-power-sector-targets-2030) | National 2030 renewable targets (XLSX, updated 2026-11-24) | Country × fuel × metric × source vintage | CC BY 4.0 |
 
 **Ingestion.** Each pipeline run stores an immutable Parquet snapshot per dataset, partitioned by
 load date (bronze layer). Models always read the most recent snapshot; older snapshots are kept for
@@ -146,6 +147,58 @@ Each entry records the issue, how it was detected, the evidence and the decision
   - New column `is_small_system` (total generation < 10 TWh in the month) so analyses can treat
     these monthly values as lower precision.
 
+## DQ-06 · Errors in Ember's 2030 renewable share targets {.unnumbered}
+
+- **Detected by:** profiling the targets spreadsheet before use. The summary sheet
+  (`share_target_wide`, 66 countries) had values outside any plausible range: Belgium 115.9%,
+  Bulgaria 0.49%, and five more at or below 1%.
+- **Investigation:** each country's detailed records (`raw_data_long`) and cited sources were
+  compared across collection vintages. Three error patterns explain every anomaly:
+
+  1. **Percentages stored as fractions.** Whole vintages recorded as 0–1. Internal check for
+     Bulgaria: renewables 19.54 TWh ÷ total 39.98 TWh = 0.4887, the value published as "0.488744%".
+     Affects Bulgaria, Croatia, Estonia, Lithuania, Portugal and Slovenia.
+  2. **Mixed units within one vintage.** Hungary's 2024 vintage stores the "Renewables" share as
+     0.42 while its components are percentages (solar 30.7, wind 5.65, bioenergy 4.98, hydro 0.56;
+     sum 41.89).
+  3. **Vintages summed together in the summary sheet.** Belgium: 51% (2026 vintage) + 64.9% (sum of
+     2023 components) = 115.9%. Estonia: 0.9 + 100 = 100.9. Hungary: 0.42 + 41.89 = 42.31.
+     Tanzania: 46.0 (2025) + 9.07 ("Other renewables", 2024) = 55.07.
+
+  Slovenia's 2026 vintage (all fractions) mixes a "Renewables" record (0.486) with hydro and
+  bioenergy records and empty solar and wind records. It was resolved by internal consistency:
+  renewables 0.486 + fossil 0.229 + nuclear 0.285 = 1.000, so 0.486 is the full renewable share.
+  The United Kingdom's latest source (Clean Power 2030 Action Plan, 2024) has no renewable share
+  value; the 2023 value (85%) comes from a superseded projection that Ember itself excludes.
+
+- **Decision:** rebuild the target from the detailed records (`int_targets_share_2030`):
+  - keep only the latest vintage per country, even if its value is empty (then the country has no
+    current share target: the United Kingdom is excluded);
+  - use the "Renewables" record when present, otherwise the sum of renewable components (without
+    double counting wind and its onshore/offshore split);
+  - multiply by 100 when the whole vintage is in fractions, or when only the "Renewables" record is
+    ≤ 1 next to components in percent.
+- **Result:**
+
+  | Country | Summary sheet | Rebuilt target | Fix |
+  |---|---:|---:|---|
+  | Belgium | 115.90 | 51.00 | latest vintage only |
+  | Bulgaria | 0.49 | 48.87 | fractions |
+  | Croatia | 0.89 | 89.00 | fractions |
+  | Estonia | 100.90 | 90.00 | fractions, latest vintage only |
+  | Hungary | 42.31 | 42.00 | record in fraction, latest vintage only |
+  | Lithuania | 0.95 | 95.00 | fractions |
+  | Portugal | 0.96 | 95.68 | fractions |
+  | Slovenia | 0.76 | 48.60 | fractions, internal consistency |
+  | Tanzania | 55.07 | 46.00 | latest vintage only |
+
+  All other countries match the summary sheet exactly. Coverage: **56 of the 88 countries** in the
+  generation data have a usable 2030 share target.
+- **Safeguards:** strict test that every final target lies in (0, 100]; strict test that a
+  "Renewables" record and its complete components agree within 1 p.p. (Hungary: 42.00 vs 41.89);
+  warn-only cross-check against the summary sheet, which lists exactly these nine countries. A
+  review seed (`dbt/seeds/target_reviews.csv`) can mark any country as uncertain to exclude it.
+
 # Methods
 
 *Planned.* STL decomposition, change-point detection, ETS/ARIMA forecasts with 80% and 95%
@@ -165,3 +218,33 @@ from simulated forecast paths.
 
 All transformations are in `dbt/models`, all data tests in `dbt/tests`, and the diagnostics behind
 each decision in `scripts/profile_*.py` (run with the *Explore data* workflow).
+
+# Appendix A · Suggested message to Ember {.unnumbered}
+
+*Draft for the author to send, if he chooses, through Ember's contact channels. Not sent.*
+
+> **Subject:** Possible unit and aggregation issues in the 2030 Renewable Targets dataset
+> (targets_download.xlsx, updated 24 Nov 2026)
+>
+> Hello Ember team,
+>
+> Thank you for publishing the Global Renewable Power Sector Targets 2030 dataset under an open
+> licence. While using it in an open-source project, I found what look like a few data issues and
+> wanted to share them in case they are useful:
+>
+> 1. **Shares stored as fractions.** In `raw_data_long`, the most recent vintages for Bulgaria,
+>    Croatia, Estonia, Lithuania, Portugal and Slovenia record `share_of_generation_pct` as 0–1
+>    values (e.g. Bulgaria Renewables = 0.488744, consistent with 19.54 / 39.98 TWh = 48.87%).
+> 2. **Mixed units within one vintage.** Hungary (source 205): "Renewables" = 0.42 while the
+>    components are in percent (solar 30.7, wind 5.65, bioenergy 4.98, hydro 0.56).
+> 3. **Summary sheet adds values from different vintages.** In `share_target_wide`,
+>    `res_share_target` appears to sum records from different collection years: Belgium 115.90
+>    (51 + 64.90), Estonia 100.90 (0.9 + 100), Hungary 42.31 (0.42 + 41.89) and Tanzania 55.07
+>    (46.00 + 9.07 from the 2024 vintage).
+>
+> The rebuilt values I am using are: Belgium 51.0, Bulgaria 48.87, Croatia 89.0, Estonia 90.0,
+> Hungary 42.0, Lithuania 95.0, Portugal 95.68, Slovenia 48.6 and Tanzania 46.0. I would be glad to
+> be corrected if I misread the structure of the file.
+>
+> Kind regards,
+> Arthur Teixeira
