@@ -33,9 +33,11 @@ jobs:
         with:
           use-public-rspm: true
       - name: Install R packages
-        run: Rscript -e 'install.packages(c("DBI", "duckdb", "ggplot2"))'
+        run: Rscript -e 'install.packages(c("DBI", "duckdb", "ggplot2", "forecast"))'
       - name: STL decomposition
         run: Rscript analysis/R/stl_decomposition.R data/gold analysis-output/stl | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Forecast to 2030 and target probabilities
+        run: Rscript analysis/R/forecast_targets.R data/gold analysis-output/forecast | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Publish outputs to the analysis-output branch
         run: |
           cd analysis-output
