@@ -317,6 +317,44 @@ On synthetic data with a known answer the 2030 medians were recovered within 0.2
 **Next.** Review how published work forecasts national renewable shares and target attainment
 before designing v2.
 
+# Forecast approach: literature review (2026-12-16)
+
+Before designing v2, published approaches to projecting national wind and solar growth and target
+attainment were reviewed.
+
+- **Cherp et al. (2021)**, *Nature Energy* 6, 742–754, "National growth dynamics of wind and solar
+  power compared to the growth required for global climate targets". National wind and solar
+  generation follows S-curves. Logistic and Gompertz curves are fitted to generation series after
+  "take-off" (> 1% of electricity supply). The robust quantity is the *maximum growth rate*,
+  expressed as % of electricity supply per year: median 0.8% for onshore wind and 0.6% for solar.
+  Countries still before the inflection point get the mean growth of their last three years instead.
+- **Vinichenko, Jewell, Jakhmola & Cherp (2023)**, *Environmental Research Letters*, "Historical
+  diffusion of nuclear, wind and solar power in different national contexts". Same method, wider
+  sample (countries > 30 TWh/year); hindcasts from early data bound later growth rates.
+- **Jakhmola, Jewell, Vinichenko & Cherp (2026)**, *Nature Energy*, "Probabilistic projections of
+  global wind and solar power growth based on historical national experience"
+  (doi:10.1038/s41560-026-02021-w; code and data: doi:10.5281/zenodo.18336350). Model PROLONG:
+  annual wind/solar *share of generation* (Ember among the sources); take-off year by Bayesian
+  change-point detection (R package `Rbeast`); logistic or bi-logistic fits (`nls`/`nlsLM`); the
+  peak growth rate $G = kL/4$ is treated as more reliable than the ceiling $L$, which is unstable
+  on short series; Monte Carlo simulation; validated by hindcasts (e.g. data to 2015 projected 2023
+  solar share at 4.8%, IQR 3.6–6.3%, actual 5.3%) with coverage, interval score and CRPS.
+- **Way, Ives, Mealy & Farmer (2022)**, *Joule* 6, 2057–2082. Probabilistic forecasts of
+  technology *costs* (Wright's law), validated by back-testing on 50+ technologies. Relevant as a
+  validation standard, not as a share model.
+- **Ember's target tracker methodology** defines targets as renewables' share of total generation
+  (explicit, implicit or derived) but does not project whether countries will meet them.
+
+**Implications for this project.**
+
+1. Use **annual** data for the target question: targets are annual, Ember's annual series is the
+   more accurate one, and it removes the monthly-to-annual bias found in v1.
+2. **Model components separately**: wind and solar as S-curves (structural, policy-driven); hydro,
+   bioenergy and other renewables as a level with weather-driven year-to-year variability.
+3. **Validate by hindcasting** (fit up to an earlier year, compare with what happened), with interval
+   coverage, as in the reviewed work, and compare against the linear benchmark of the exploratory
+   section.
+
 # Methods
 
 *Planned.* Change-point detection, ETS/ARIMA forecasts with 80% and 95%
