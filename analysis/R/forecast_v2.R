@@ -29,7 +29,9 @@ gold_dir <- if (length(args) >= 1) args[[1]] else file.path(Sys.getenv("ETT_DATA
 out_dir <- if (length(args) >= 2) args[[2]] else "analysis/output/forecast_v2"
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
-COUNTRIES <- c("BRA", "CAN", "IND", "DEU")
+PILOT <- c("BRA", "CAN", "IND", "DEU")   # countries shown in the figure
+SCOPE <- if (length(args) >= 3) args[[3]] else "all"  # "all" countries with a target, or "pilot"
+MIN_TRAIN_YEARS <- 10                 # hindcast needs at least this many years before the cutoff
 LAST_COMPLETE_YEAR <- 2025      # same as dbt var last_complete_year; review every January
 TARGET_YEAR <- 2030
 TAKEOFF_PCT <- 1                # VRE share that marks take-off (Cherp et al., 2021)
@@ -37,7 +39,7 @@ MIN_POINTS <- 6                 # minimum years after take-off for a logistic fi
 OTHER_TREND_YEARS <- 10
 OTHER_LEVEL_YEARS <- 5
 N_SIM <- 4000
-N_SIM_HINDCAST <- 1000
+N_SIM_HINDCAST <- 500
 CUTOFFS <- 2015:2018
 set.seed(20301231)
 
@@ -48,6 +50,11 @@ file_in <- function(name) {
 }
 con <- dbConnect(duckdb(shared_home = FALSE))
 on.exit(dbDisconnect(con, shutdown = TRUE), add = TRUE)
+targets <- dbGetQuery(con, paste0("
+  select country_code, renewable_share_target_pct as target_pct
+  from read_parquet(", dbQuoteString(con, file_in("dim_targets_share_2030")), ")
+  where review_status = 'ok'"))
+COUNTRIES <- if (SCOPE == "pilot") PILOT else sort(targets$country_code)
 country_list <- paste(dbQuoteString(con, COUNTRIES), collapse = ", ")
 
 annual <- dbGetQuery(con, paste0("
@@ -58,11 +65,9 @@ annual <- dbGetQuery(con, paste0("
   from read_parquet(", dbQuoteString(con, file_in("fct_renewable_share_annual")), ")
   where country_code in (", country_list, ") and year <= ", LAST_COMPLETE_YEAR, "
   order by country_code, year"))
-
-targets <- dbGetQuery(con, paste0("
-  select country_code, renewable_share_target_pct as target_pct
-  from read_parquet(", dbQuoteString(con, file_in("dim_targets_share_2030")), ")
-  where country_code in (", country_list, ") and review_status = 'ok'"))
+annual <- annual[stats::complete.cases(annual[, c("total", "vre", "other")]), ]
+COUNTRIES <- intersect(COUNTRIES, unique(annual$country_code))
+message(sprintf("Countries with a usable target and annual data: %d", length(COUNTRIES)))
 
 # ---------------------------------------------------------------------------------------------
 logistic <- function(year, L, k, t0) L / (1 + exp(-k * (year - t0)))
@@ -156,7 +161,7 @@ simulate_other <- function(year, h, future, n, mode) {
 # remainder held by hydro/bio/other, r = other / (100 - VRE), is held at its recent level with
 # historical variability, so total = VRE + r (100 - VRE) can never exceed 100%.
 simulate_ratio <- function(df, vre_paths) {
-  r <- df$other / (100 - df$vre)
+  r <- df$other / pmax(100 - df$vre, 1e-6)
   lvl <- tail(r, OTHER_LEVEL_YEARS)
   dev <- tail(r, OTHER_TREND_YEARS) - mean(tail(r, OTHER_TREND_YEARS))
   h <- ncol(vre_paths)
@@ -188,7 +193,7 @@ for (code in COUNTRIES) {
   df <- annual[annual$country_code == code, ]
   for (cut in CUTOFFS) {
     train <- df[df$year <= cut, ]; test <- df[df$year > cut, ]
-    if (nrow(test) == 0) next
+    if (nrow(test) == 0 || nrow(train) < MIN_TRAIN_YEARS) next
     for (model in c(V2_MODELS, "linear_5y")) {
       paths <- if (model == "linear_5y") {
         pmin(pmax(simulate_linear(train$year, train$total, test$year, N_SIM_HINDCAST), 0), 100)
@@ -198,7 +203,8 @@ for (code in COUNTRIES) {
       }
       hindcast_rows[[length(hindcast_rows) + 1]] <- cbind(
         data.frame(country_code = code, model = model, cutoff = cut, year = test$year,
-                   horizon = test$year - cut), score(paths, test$total))
+                   horizon = test$year - cut, total_at_cutoff = tail(train$total, 1)),
+        score(paths, test$total))
     }
   }
 }
@@ -211,6 +217,11 @@ hc_long <- aggregate(cbind(mae_pp = abs_error, coverage_80 = covered_80) ~ model
                      hindcast[hindcast$horizon >= 5, ], mean)
 names(hc_long)[2:3] <- c("mae_pp_h5plus", "coverage_80_h5plus")
 hc_summary <- merge(hc_summary, hc_long, by = "model")
+hindcast$group <- ifelse(hindcast$total_at_cutoff >= 70, "renewables >= 70% at cutoff",
+                         "renewables < 70% at cutoff")
+hc_by_group <- aggregate(cbind(mae_pp = abs_error, coverage_80 = covered_80) ~ model + group, hindcast, mean)
+hc_by_group$n <- aggregate(abs_error ~ model + group, hindcast, length)$abs_error
+write.csv(hc_by_group, file.path(out_dir, "hindcast_v2_by_group.csv"), row.names = FALSE)
 hc_by_country <- aggregate(cbind(mae_pp = abs_error, coverage_80 = covered_80) ~ model + country_code, hindcast, mean)
 write.csv(hc_summary, file.path(out_dir, "hindcast_v2_summary.csv"), row.names = FALSE)
 write.csv(hc_by_country, file.path(out_dir, "hindcast_v2_by_country.csv"), row.names = FALSE)
@@ -258,7 +269,11 @@ write.csv(summary_tbl, file.path(out_dir, "forecast_v2_summary.csv"), row.names 
 theme_report <- theme_minimal(base_size = 11) +
   theme(panel.grid.minor = element_blank(), plot.title.position = "plot",
         plot.title = element_text(face = "bold"), strip.text = element_text(face = "bold", hjust = 0, size = 8.5))
-fan <- do.call(rbind, fan_rows)
+fan <- do.call(rbind, fan_rows[intersect(PILOT, names(fan_rows))])
+summary_tbl_all <- summary_tbl
+summary_tbl <- summary_tbl[summary_tbl$country_code %in% PILOT, ]
+annual_all <- annual
+annual <- annual[annual$country_code %in% PILOT, ]
 hist_long <- rbind(
   data.frame(country = annual$country, year = annual$year, series = "Total renewables", value = annual$total),
   data.frame(country = annual$country, year = annual$year, series = "Wind + solar", value = annual$vre),
@@ -290,7 +305,11 @@ ggsave(file.path(out_dir, "forecast_v2_2030.png"), p, width = 11, height = 7.5, 
 options(width = 220)
 cat("\n## Hindcast (all countries, cutoffs", paste(range(CUTOFFS), collapse = "-"), ")\n")
 print(hc_summary, row.names = FALSE, digits = 3)
-cat("\n## Hindcast by country\n")
-print(hc_by_country, row.names = FALSE, digits = 3)
+cat("\n## Hindcast by group (renewable share at the cutoff year)\n")
+print(hc_by_group, row.names = FALSE, digits = 3)
+cat("\n## Hindcast, pilot countries\n")
+print(hc_by_country[hc_by_country$country_code %in% PILOT, ], row.names = FALSE, digits = 3)
 cat("\n## Forecast v2 (chosen by hindcast MAE: VRE =", vre_mode, "| other =", mode, ")\n")
-print(summary_tbl, row.names = FALSE)
+print(summary_tbl_all[, c("country_code", "last_year", "total_last_pct", "vre_last_pct",
+                          "total_2030_median", "total_2030_p10", "total_2030_p90",
+                          "target_2030_pct", "prob_meet_target")], row.names = FALSE)
