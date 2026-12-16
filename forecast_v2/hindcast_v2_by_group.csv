@@ -1,0 +1,9 @@
+"model","group","mae_pp","coverage_80","n"
+"linear_5y","renewables < 70% at cutoff",7.83979760914589,0.536348949919225,1857
+"v2_steady_hybrid","renewables < 70% at cutoff",5.4689929994615,0.560581583198708,1857
+"v2_steady_level","renewables < 70% at cutoff",5.47758642972536,0.55735056542811,1857
+"v2_steady_ratio","renewables < 70% at cutoff",5.6440328818926,0.519116855142703,1857
+"linear_5y","renewables >= 70% at cutoff",6.82995315424921,0.695384615384615,325
+"v2_steady_hybrid","renewables >= 70% at cutoff",4.35907152074271,0.806153846153846,325
+"v2_steady_level","renewables >= 70% at cutoff",4.61363384615385,0.803076923076923,325
+"v2_steady_ratio","renewables >= 70% at cutoff",4.35571776785244,0.784615384615385,325
