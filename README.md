@@ -4,7 +4,9 @@
 
 Most energy dashboards describe the past: how much of a country's electricity came from solar or wind last year. This project asks a forward-looking, decision-relevant question. It combines each country's national 2030 renewable target with probabilistic forecasts built from monthly generation data, and estimates the **probability that each country meets its own target**, with honest uncertainty.
 
-> Status: **work in progress**. Ingestion layer and CI are in place; modelling and dashboard are next (see [Roadmap](#roadmap)).
+> **Live site:** <https://tucoteixeira.github.io/projects/energy-transition/> (rebuilt monthly from this pipeline).
+>
+> Status: **work in progress**. Pipeline, models and the first dashboard pages are live; Power BI report is next (see [Roadmap](#roadmap)).
 
 ## What it delivers
 
@@ -77,18 +79,18 @@ docker compose up               # UI at http://localhost:8080 (credentials print
 src/ett/        Python package: Ember client, bronze ingestion, CLI
 dbt/            dbt-duckdb project: staging and mart models with tests
 airflow/        Airflow DAG + Docker Compose for local runs
-analysis/       R + Quarto statistical analysis (planned)
-site/           Quarto dashboard published to GitHub Pages (planned)
+analysis/       R scripts (STL, forecast v2) and the Quarto technical report
+site/           Quarto site source (published from TucoTeixeira/TucoTeixeira.github.io)
 tests/          pytest suite (HTTP mocked, no network needed)
 ```
 
 ## Roadmap
 
 - [x] Repository, CI, ingestion with tests
-- [ ] dbt staging and mart models
-- [ ] Target data and country mapping
-- [ ] Statistical models and technical report
-- [ ] Dashboard on GitHub Pages and monthly schedule
+- [x] dbt staging and mart models
+- [x] Target data and country mapping
+- [x] Statistical models and technical report
+- [x] Dashboard on GitHub Pages and monthly schedule
 - [ ] Power BI report
 
 ## Author
