@@ -41,6 +41,11 @@ OTHER_LEVEL_YEARS <- 5
 N_SIM <- 4000
 N_SIM_HINDCAST <- 500
 CUTOFFS <- 2015:2018
+HYBRID_THRESHOLD <- 70          # ratio rule when the latest renewable share is >= 70% (set before
+                                # the 65-country hindcast; see report)
+CAL_LEVEL <- 0.8                # interval calibrated to cover 80% of hindcast outcomes
+CAL_POOL_FROM <- 8              # horizons >= this are pooled (few hindcast cases)
+CAL_FOLDS <- 5                  # countries split into folds to test the calibration honestly
 set.seed(20301231)
 
 file_in <- function(name) {
@@ -175,6 +180,7 @@ simulate_total <- function(df, future, n, mode, vre_mode) {
     list(paths = simulate_steady(df$year, df$vre, future, n), method = "steady growth",
          params = c(L = NA, k = NA, t0 = NA))
   } else simulate_vre(df$year, df$vre, future, n)
+  if (mode == "hybrid") mode <- if (tail(df$total, 1) >= HYBRID_THRESHOLD) "ratio" else "level"
   o <- if (mode == "ratio") simulate_ratio(df, v$paths) else simulate_other(df$year, df$other, future, n, mode)
   list(total = pmin(pmax(v$paths + o, 0), 100), vre = v)
 }
@@ -182,12 +188,14 @@ simulate_total <- function(df, future, n, mode, vre_mode) {
 # ---------------------------------------------------------------------------------------------
 # Hindcast
 score <- function(paths, actual) {
-  q <- apply(paths, 2, quantile, probs = c(0.1, 0.5, 0.9))
-  data.frame(abs_error = abs(q[2, ] - actual), covered_80 = actual >= q[1, ] & actual <= q[3, ])
+  q <- apply(paths, 2, quantile, probs = c(0.025, 0.1, 0.5, 0.9, 0.975))
+  data.frame(actual = actual, q025 = q[1, ], q10 = q[2, ], q50 = q[3, ], q90 = q[4, ], q975 = q[5, ],
+             abs_error = abs(q[3, ] - actual), covered_80 = actual >= q[2, ] & actual <= q[4, ])
 }
 
-V2_MODELS <- c("v2_logistic_level", "v2_logistic_trend", "v2_logistic_ratio",
-               "v2_steady_level", "v2_steady_trend", "v2_steady_ratio")
+# Logistic and trend variants lost clearly in the 65-country hindcast of 2026-12-16 (see report)
+# and are no longer evaluated; the hybrid rule is pre-specified, not selected by this run.
+V2_MODELS <- c("v2_steady_level", "v2_steady_ratio", "v2_steady_hybrid")
 hindcast_rows <- list()
 for (code in COUNTRIES) {
   df <- annual[annual$country_code == code, ]
@@ -226,9 +234,62 @@ hc_by_country <- aggregate(cbind(mae_pp = abs_error, coverage_80 = covered_80) ~
 write.csv(hc_summary, file.path(out_dir, "hindcast_v2_summary.csv"), row.names = FALSE)
 write.csv(hc_by_country, file.path(out_dir, "hindcast_v2_by_country.csv"), row.names = FALSE)
 
-v2 <- hc_summary[startsWith(hc_summary$model, "v2_"), ]
-chosen <- strsplit(v2$model[which.min(v2$mae_pp)], "_")[[1]]
-vre_mode <- chosen[2]; mode <- chosen[3]
+vre_mode <- "steady"; mode <- "hybrid"
+
+# ---------------------------------------------------------------------------------------------
+# Interval calibration (normalised split-conformal / empirical prediction intervals; Lee & Scholtes
+# 2014, Wang & Girolimetto 2026). For each hindcast case the score is the error of the median in
+# units of the simulated 80% half-width on the side where the outcome fell. The calibration factor
+# for horizon h is the conformal 80% quantile of the scores; simulated paths are then stretched
+# around their median by that factor. Validity is checked out of sample by country folds.
+EPS <- 0.05
+cal_score <- function(d) ifelse(d$actual >= d$q50, (d$actual - d$q50) / pmax(d$q90 - d$q50, EPS),
+                                (d$q50 - d$actual) / pmax(d$q50 - d$q10, EPS))
+conformal_q <- function(x, level) {
+  n <- length(x); k <- min(n, ceiling((n + 1) * level))
+  sort(x)[k]
+}
+cal_factors <- function(d) {
+  h <- pmin(d$horizon, CAL_POOL_FROM)
+  f <- tapply(cal_score(d), h, conformal_q, level = CAL_LEVEL)
+  setNames(cummax(as.numeric(f)), names(f))   # never narrower at longer horizons
+}
+factor_for <- function(f, h) unname(f[as.character(pmin(h, max(as.integer(names(f)))))])
+covered_after <- function(d, f, lo, hi) {
+  c <- factor_for(f, d$horizon)
+  d$actual >= d$q50 - c * (d$q50 - d[[lo]]) & d$actual <= d$q50 + c * (d[[hi]] - d$q50)
+}
+
+hy <- hindcast[hindcast$model == "v2_steady_hybrid", ]
+fold_of <- setNames(sample(rep_len(seq_len(CAL_FOLDS), length(COUNTRIES))), COUNTRIES)
+hy$fold <- fold_of[hy$country_code]
+hy$cal_cov80 <- NA; hy$cal_cov95 <- NA
+for (k in seq_len(CAL_FOLDS)) {
+  f <- cal_factors(hy[hy$fold != k, ])
+  idx <- hy$fold == k
+  hy$cal_cov80[idx] <- covered_after(hy[idx, ], f, "q10", "q90")
+  hy$cal_cov95[idx] <- covered_after(hy[idx, ], f, "q025", "q975")
+}
+hy$raw_cov95 <- hy$actual >= hy$q025 & hy$actual <= hy$q975
+CAL <- cal_factors(hy)
+calibration <- data.frame(
+  horizon = names(CAL), factor = round(CAL, 2),
+  n = as.integer(table(pmin(hy$horizon, CAL_POOL_FROM))),
+  raw_cov80 = round(tapply(hy$covered_80, pmin(hy$horizon, CAL_POOL_FROM), mean), 3),
+  calibrated_cov80_out_of_fold = round(tapply(hy$cal_cov80, pmin(hy$horizon, CAL_POOL_FROM), mean), 3),
+  raw_cov95 = round(tapply(hy$raw_cov95, pmin(hy$horizon, CAL_POOL_FROM), mean), 3),
+  calibrated_cov95_out_of_fold = round(tapply(hy$cal_cov95, pmin(hy$horizon, CAL_POOL_FROM), mean), 3))
+calibration <- rbind(calibration, data.frame(horizon = "all", factor = NA, n = nrow(hy),
+  raw_cov80 = round(mean(hy$covered_80), 3), calibrated_cov80_out_of_fold = round(mean(hy$cal_cov80), 3),
+  raw_cov95 = round(mean(hy$raw_cov95), 3), calibrated_cov95_out_of_fold = round(mean(hy$cal_cov95), 3)))
+write.csv(calibration, file.path(out_dir, "calibration_v2.csv"), row.names = FALSE)
+
+calibrate_paths <- function(paths, horizons) {
+  m <- apply(paths, 2, median)
+  c <- factor_for(CAL, horizons)
+  out <- sweep(sweep(paths, 2, m), 2, c, `*`)
+  pmin(pmax(sweep(out, 2, m, `+`), 0), 100)
+}
 
 # ---------------------------------------------------------------------------------------------
 # Forecast to 2030
@@ -238,6 +299,8 @@ for (code in COUNTRIES) {
   last <- max(df$year)
   future <- (last + 1):TARGET_YEAR
   sim <- simulate_total(df, future, N_SIM, mode, vre_mode)
+  sim$total <- calibrate_paths(sim$total, future - last)
+  other_rule <- if (tail(df$total, 1) >= HYBRID_THRESHOLD) "ratio" else "level"
   y2030 <- sim$total[, ncol(sim$total)]
   vre2030 <- sim$vre$paths[, ncol(sim$vre$paths)]
   tgt <- targets$target_pct[targets$country_code == code]
@@ -249,7 +312,8 @@ for (code in COUNTRIES) {
     total_last_pct = round(tail(df$total, 1), 1), vre_last_pct = round(tail(df$vre, 1), 1),
     other_last_pct = round(tail(df$other, 1), 1),
     vre_method = sim$vre$method, vre_L = round(p[["L"]], 1), vre_k = round(p[["k"]], 3),
-    vre_t0 = round(p[["t0"]], 1), other_mode = mode,
+    vre_t0 = round(p[["t0"]], 1), other_mode = other_rule,
+    calibration_factor_2030 = factor_for(CAL, TARGET_YEAR - last),
     vre_2030_median = q(vre2030, 0.5),
     total_2030_median = q(y2030, 0.5), total_2030_p10 = q(y2030, 0.1), total_2030_p90 = q(y2030, 0.9),
     total_2030_p2_5 = q(y2030, 0.025), total_2030_p97_5 = q(y2030, 0.975),
@@ -296,9 +360,10 @@ p <- ggplot() +
   coord_cartesian(ylim = c(0, 100)) +
   labs(title = "Renewable share of electricity generation: history and 2030 projection (model v2)",
        subtitle = sprintf("Annual data. Wind + solar: %s; hydro/bio/other: %s with historical variability. Bands: 80%% and 95%%. Dashed red: 2030 target.",
-                         if (vre_mode == "steady") "steady growth at recent pace" else "logistic S-curve", mode),
+                         if (vre_mode == "steady") "steady growth at recent pace" else "logistic S-curve",
+                         sprintf("level, or proportional displacement if renewables >= %d%%", HYBRID_THRESHOLD)),
        x = NULL, y = "% of generation", colour = NULL,
-       caption = sprintf("Data: Ember (CC BY 4.0). %d simulations. Probabilities assume the model is right; see hindcast.", N_SIM)) +
+       caption = sprintf("Data: Ember (CC BY 4.0). %d simulations; intervals calibrated on 2015-2018 hindcast errors of %d countries.", N_SIM, length(COUNTRIES))) +
   theme_report + theme(legend.position = "top")
 ggsave(file.path(out_dir, "forecast_v2_2030.png"), p, width = 11, height = 7.5, dpi = 150, bg = "white")
 
@@ -309,7 +374,9 @@ cat("\n## Hindcast by group (renewable share at the cutoff year)\n")
 print(hc_by_group, row.names = FALSE, digits = 3)
 cat("\n## Hindcast, pilot countries\n")
 print(hc_by_country[hc_by_country$country_code %in% PILOT, ], row.names = FALSE, digits = 3)
-cat("\n## Forecast v2 (chosen by hindcast MAE: VRE =", vre_mode, "| other =", mode, ")\n")
+cat("\n## Interval calibration (hybrid model; coverage after calibration measured out of fold)\n")
+print(calibration, row.names = FALSE)
+cat("\n## Forecast v2 (steady VRE, hybrid other, calibrated intervals)\n")
 print(summary_tbl_all[, c("country_code", "last_year", "total_last_pct", "vre_last_pct",
                           "total_2030_median", "total_2030_p10", "total_2030_p90",
                           "target_2030_pct", "prob_meet_target")], row.names = FALSE)
