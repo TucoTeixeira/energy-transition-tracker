@@ -355,6 +355,53 @@ attainment were reviewed.
    coverage, as in the reviewed work, and compare against the linear benchmark of the exploratory
    section.
 
+# Forecast v2: annual components (preliminary, 2026-12-16)
+
+*Script `analysis/R/forecast_v2.R`; outputs in `analysis-output/forecast_v2`. Pilot countries only.*
+
+**Design** (from the literature review): annual Ember shares; wind + solar (VRE) projected either as
+a logistic S-curve from take-off (VRE ≥ 1%) or as *steady growth* at the recent pace (mean of the
+last 5 annual increments, bootstrapped, plus resampled year-to-year deviations, so uncertainty grows
+with the horizon); hydro + bioenergy + other renewables as a *level* (mean of last 5 years), a
+10-year *trend*, or a *ratio* (their share of the non-VRE remainder held constant, so VRE displaces
+the other sources proportionally). 4,000 simulations; total capped to [0, 100].
+The code was first checked on synthetic data with known parameters (logistic parameters recovered
+when the series has passed its inflection point; the ceiling is not identified before it, as the
+literature warns).
+
+**Hindcast** (fit with data up to 2015, 2016, 2017 or 2018; score every later year to 2025;
+136 country-years). Mean absolute error of the median (p.p.) and coverage of the 80% interval:
+
+| Model | MAE | 80% coverage | MAE, horizon ≥ 5 y | Coverage, horizon ≥ 5 y |
+|---|---|---|---|---|
+| Linear benchmark (5-year OLS on total) | 6.67 | 0.49 | 9.26 | 0.40 |
+| Logistic VRE + level | 4.63 | 0.65 | 6.74 | 0.54 |
+| Logistic VRE + ratio | 3.79 | 0.57 | 5.52 | 0.35 |
+| Logistic VRE + trend | 7.00 | 0.32 | 10.08 | 0.21 |
+| **Steady VRE + level** | **3.29** | **0.73** | **4.51** | **0.60** |
+| Steady VRE + ratio | 3.82 | 0.56 | 5.43 | 0.35 |
+| Steady VRE + trend | 5.66 | 0.45 | 7.99 | 0.32 |
+
+Steady growth beats the S-curve, in line with Jakhmola et al. (2026): ceilings are unstable on
+short series and national growth runs in long steady stretches. The best model halves the
+benchmark's error; its intervals are still somewhat narrow (73% coverage for a nominal 80%).
+
+**Projection to 2030 (steady VRE + level).**
+
+| Country | 2025 | Target | 2030 median (80% interval) | P(meet) |
+|---|---|---|---|---|
+| Brazil | 86.9 | 84.3 | 100 (capped) | 1.00 (not credible) |
+| Canada | 63.6 | 72.4 | 70.8 (66.3–73.4) | 0.23 |
+| Germany | 58.5 | 75.0 | 71.2 (55.6–86.2) | 0.38 |
+| India | 24.6 | 42.3 | 31.5 (27.5–35.9) | 0.00 |
+
+**Open issue: near-100% systems.** In Brazil the hydro/bio/other share fell from about 75% (2016) to
+60% (2025) while wind and solar rose: VRE has displaced hydro's *share*, not only fossil
+generation. The *level* rule ignores this, so the simulated total hits the 100% cap and the drought
+downside disappears. The hindcast period did not test this regime (in 2015–2018 Brazil had room to
+grow). The *ratio* rule respects it but scores worse overall and has narrower intervals. Pending
+decision: how to treat this before the model is applied to all countries.
+
 # Methods
 
 *Planned.* Change-point detection, ETS/ARIMA forecasts with 80% and 95%
