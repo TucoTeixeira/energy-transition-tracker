@@ -1,11 +1,12 @@
 ---
 title: "Will countries hit their 2030 renewable electricity targets?"
 subtitle: "Probabilistic projections for 65 countries, from Ember's open data"
-date: 2026-12-16
 ---
 
 ::: {.draft-note}
-Draft for review. Numbers are real (model v2, calibrated); text and layout are not final.
+Open-source project: [code and data pipeline](https://github.com/TucoTeixeira/energy-transition-tracker) ·
+[technical report](https://github.com/TucoTeixeira/energy-transition-tracker/blob/main/analysis/report.qmd) ·
+[country profiles](country.qmd). Updated monthly from Ember's data.
 :::
 
 Many governments have set a target for the **share of their electricity that comes from
@@ -102,23 +103,28 @@ Plot.plot({
 ```{ojs}
 //| echo: false
 unrated = data.filter((d) => d.prob === null).map((d) => d.country + " (" + d.status + ")").join(", ")
-md`*Right column: probability of reaching the 2030 target.* Not rated: ${unrated}.`
+md`*Right column: probability of reaching the 2030 target. See each country in the [country profiles](country.qmd).* Not rated: ${unrated}.`
 ```
 
 ## Data table
+
+Search a country or click its name to open its profile.
 
 ```{ojs}
 //| echo: false
 tableData = data.map((d) => ({...d, range80: `${d.lo80}–${d.hi80}`}))
 viewof search = Inputs.search(tableData, {placeholder: "Search a country"})
-Inputs.table(search, {
+html`<div class="table-no-select">${Inputs.table(search, {
   columns: ["country", "share", "target", "median", "range80", "prob"],
   header: {country: "Country", share: "Latest %", target: "Target 2030 %", median: "Most likely 2030 %",
            range80: "80% range", prob: "Chance of target"},
-  format: {prob: (v, i, rows) => v === null ? rows[i].status : pct(v)},
+  format: {
+    country: (v, i, rows) => html`<a href="country.html?c=${rows[i].code}">${v}</a>`,
+    prob: (v, i, rows) => v === null ? rows[i].status : pct(v)
+  },
   layout: "auto",
   sort: "prob", reverse: true, rows: 15
-})
+})}</div>`
 ```
 
 ## How it works

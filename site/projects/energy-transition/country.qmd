@@ -4,8 +4,8 @@ subtitle: "History, 2030 projection and the chance of reaching the target"
 ---
 
 ::: {.draft-note}
-Draft for review. Numbers are real (model v2, calibrated); text and layout are not final.
-[Back to the ranking](index.qmd)
+[Back to the ranking](index.qmd) ·
+[code and data pipeline](https://github.com/TucoTeixeira/energy-transition-tracker)
 :::
 
 ```{ojs}
@@ -30,7 +30,11 @@ fmt = (v) => v === null ? "–" : `${v.toFixed(1)}%`
 
 ```{ojs}
 //| echo: false
-viewof code = Inputs.select(new Map(summary.map((d) => [d.country, d.code])), {label: "Country", value: "BRA"})
+initialCode = {
+  const c = new URLSearchParams(window.location.search).get("c");
+  return summary.some((d) => d.code === c) ? c : "BRA";
+}
+viewof code = Inputs.select(new Map(summary.map((d) => [d.country, d.code])), {label: "Country", value: initialCode})
 ```
 
 ```{ojs}

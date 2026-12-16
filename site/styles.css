@@ -13,3 +13,6 @@
 .draft-note { font-size: .85rem; color: #666666; }
 .country-headline { font-size: 1.6rem; margin: 1rem 0 .5rem; border: 0; }
 .chart-note { font-size: .85rem; color: #666666; }
+
+/* The ranking table is read-only: hide the row-selection column from Observable Inputs. */
+.table-no-select table tr > :first-child { display: none; }
