@@ -237,58 +237,116 @@ write.csv(hc_by_country, file.path(out_dir, "hindcast_v2_by_country.csv"), row.n
 vre_mode <- "steady"; mode <- "hybrid"
 
 # ---------------------------------------------------------------------------------------------
-# Interval calibration (normalised split-conformal / empirical prediction intervals; Lee & Scholtes
-# 2014, Wang & Girolimetto 2026). For each hindcast case the score is the error of the median in
-# units of the simulated 80% half-width on the side where the outcome fell. The calibration factor
-# for horizon h is the conformal 80% quantile of the scores; simulated paths are then stretched
-# around their median by that factor. Validity is checked out of sample by country folds.
+# Interval calibration: Mondrian split-conformal on normalised hindcast errors.
+# References: empirical prediction intervals (Lee & Scholtes, 2014); split conformal per horizon
+# (Wang & Girolimetto, conformalForecast); Mondrian conformal with equal-frequency bins of the
+# predicted spread (Boström et al.; Dewolf, De Baets & Waegeman, 2024), which gives coverage within
+# each bin instead of only on average. For each case the score is the error of the median divided by
+# the simulated deviation (to the 80% or 95% bound) on the side where the outcome fell. For each
+# horizon (8+ pooled) and spread tercile, the factor is the conformal quantile of the scores.
+# Paths are then mapped monotonically: deviations from the median up to the raw 90% (97.5%)
+# quantile are stretched by the 80% (95%) factor, linearly in between and beyond.
+# Validity is checked out of sample by country folds.
 EPS <- 0.05
-cal_score <- function(d) ifelse(d$actual >= d$q50, (d$actual - d$q50) / pmax(d$q90 - d$q50, EPS),
-                                (d$q50 - d$actual) / pmax(d$q50 - d$q10, EPS))
+N_BINS <- 3
+hcap <- function(h) pmin(h, CAL_POOL_FROM)
+side_score <- function(d, lo, hi) ifelse(d$actual >= d$q50, (d$actual - d$q50) / pmax(d[[hi]] - d$q50, EPS),
+                                         (d$q50 - d$actual) / pmax(d$q50 - d[[lo]], EPS))
 conformal_q <- function(x, level) {
   n <- length(x); k <- min(n, ceiling((n + 1) * level))
   sort(x)[k]
 }
-cal_factors <- function(d) {
-  h <- pmin(d$horizon, CAL_POOL_FROM)
-  f <- tapply(cal_score(d), h, conformal_q, level = CAL_LEVEL)
-  setNames(cummax(as.numeric(f)), names(f))   # never narrower at longer horizons
+spread_cuts <- function(d) {
+  lapply(split((d$q90 - d$q10), hcap(d$horizon)),
+         function(w) unname(quantile(w, probs = seq_len(N_BINS - 1) / N_BINS)))
 }
-factor_for <- function(f, h) unname(f[as.character(pmin(h, max(as.integer(names(f)))))])
-covered_after <- function(d, f, lo, hi) {
-  c <- factor_for(f, d$horizon)
-  d$actual >= d$q50 - c * (d$q50 - d[[lo]]) & d$actual <= d$q50 + c * (d[[hi]] - d$q50)
+bin_of <- function(cuts, h, width) {
+  mapply(function(hh, w) findInterval(w, cuts[[as.character(hcap(hh))]]) + 1, h, width)
+}
+cal_table <- function(d, mondrian = TRUE) {
+  cuts <- spread_cuts(d)
+  d$bin <- if (mondrian) bin_of(cuts, d$horizon, d$q90 - d$q10) else 1
+  d$s80 <- side_score(d, "q10", "q90"); d$s95 <- side_score(d, "q025", "q975")
+  tab <- unique(data.frame(h = hcap(d$horizon), bin = d$bin))
+  tab$c80 <- NA_real_; tab$c95 <- NA_real_; tab$n <- NA_integer_
+  for (i in seq_len(nrow(tab))) {
+    cell <- d[hcap(d$horizon) == tab$h[i] & d$bin == tab$bin[i], ]
+    tab$c80[i] <- conformal_q(cell$s80, 0.80); tab$c95[i] <- conformal_q(cell$s95, 0.95)
+    tab$n[i] <- nrow(cell)
+  }
+  tab <- tab[order(tab$bin, tab$h), ]
+  for (b in unique(tab$bin)) {           # never narrower at longer horizons
+    i <- tab$bin == b
+    tab$c80[i] <- cummax(tab$c80[i]); tab$c95[i] <- cummax(pmax(tab$c95[i], tab$c80[i]))
+  }
+  list(tab = tab, cuts = cuts, mondrian = mondrian)
+}
+lookup <- function(cal, h, width) {
+  b <- if (cal$mondrian) bin_of(cal$cuts, h, width) else rep(1, length(h))
+  key <- match(paste(hcap(h), b), paste(cal$tab$h, cal$tab$bin))
+  out <- cal$tab[key, c("c80", "c95")]
+  miss <- is.na(key)                     # empty cell: widest factor at that horizon
+  if (any(miss)) for (i in which(miss)) {
+    cell <- cal$tab[cal$tab$h == hcap(h[i]), ]
+    out[i, ] <- c(max(cell$c80), max(cell$c95))
+  }
+  out
+}
+covered_after <- function(d, cal) {
+  f <- lookup(cal, d$horizon, d$q90 - d$q10)
+  data.frame(
+    cov80 = d$actual >= d$q50 - f$c80 * (d$q50 - d$q10) & d$actual <= d$q50 + f$c80 * (d$q90 - d$q50),
+    cov95 = d$actual >= d$q50 - f$c95 * (d$q50 - d$q025) & d$actual <= d$q50 + f$c95 * (d$q975 - d$q50))
 }
 
 hy <- hindcast[hindcast$model == "v2_steady_hybrid", ]
 fold_of <- setNames(sample(rep_len(seq_len(CAL_FOLDS), length(COUNTRIES))), COUNTRIES)
 hy$fold <- fold_of[hy$country_code]
-hy$cal_cov80 <- NA; hy$cal_cov95 <- NA
+hy$spread_bin <- bin_of(spread_cuts(hy), hy$horizon, hy$q90 - hy$q10)
+hy$raw80 <- hy$covered_80; hy$raw95 <- hy$actual >= hy$q025 & hy$actual <= hy$q975
+for (v in c("pooled80", "pooled95", "mondrian80", "mondrian95")) hy[[v]] <- NA
 for (k in seq_len(CAL_FOLDS)) {
-  f <- cal_factors(hy[hy$fold != k, ])
   idx <- hy$fold == k
-  hy$cal_cov80[idx] <- covered_after(hy[idx, ], f, "q10", "q90")
-  hy$cal_cov95[idx] <- covered_after(hy[idx, ], f, "q025", "q975")
+  if (!any(idx)) next
+  pc <- covered_after(hy[idx, ], cal_table(hy[!idx, ], mondrian = FALSE))
+  mc <- covered_after(hy[idx, ], cal_table(hy[!idx, ], mondrian = TRUE))
+  hy$pooled80[idx] <- pc$cov80; hy$pooled95[idx] <- pc$cov95
+  hy$mondrian80[idx] <- mc$cov80; hy$mondrian95[idx] <- mc$cov95
 }
-hy$raw_cov95 <- hy$actual >= hy$q025 & hy$actual <= hy$q975
-CAL <- cal_factors(hy)
-calibration <- data.frame(
-  horizon = names(CAL), factor = round(CAL, 2),
-  n = as.integer(table(pmin(hy$horizon, CAL_POOL_FROM))),
-  raw_cov80 = round(tapply(hy$covered_80, pmin(hy$horizon, CAL_POOL_FROM), mean), 3),
-  calibrated_cov80_out_of_fold = round(tapply(hy$cal_cov80, pmin(hy$horizon, CAL_POOL_FROM), mean), 3),
-  raw_cov95 = round(tapply(hy$raw_cov95, pmin(hy$horizon, CAL_POOL_FROM), mean), 3),
-  calibrated_cov95_out_of_fold = round(tapply(hy$cal_cov95, pmin(hy$horizon, CAL_POOL_FROM), mean), 3))
-calibration <- rbind(calibration, data.frame(horizon = "all", factor = NA, n = nrow(hy),
-  raw_cov80 = round(mean(hy$covered_80), 3), calibrated_cov80_out_of_fold = round(mean(hy$cal_cov80), 3),
-  raw_cov95 = round(mean(hy$raw_cov95), 3), calibrated_cov95_out_of_fold = round(mean(hy$cal_cov95), 3)))
-write.csv(calibration, file.path(out_dir, "calibration_v2.csv"), row.names = FALSE)
+cov_cols <- c("raw80", "pooled80", "mondrian80", "raw95", "pooled95", "mondrian95")
+calibration_check <- rbind(
+  cbind(group = "all", round(t(colMeans(hy[, cov_cols])), 3)),
+  do.call(rbind, lapply(split(hy, hy$spread_bin), function(g)
+    cbind(group = paste("spread tercile", g$spread_bin[1]), round(t(colMeans(g[, cov_cols])), 3)))),
+  do.call(rbind, lapply(split(hy, hcap(hy$horizon)), function(g)
+    cbind(group = paste("horizon", hcap(g$horizon[1])), round(t(colMeans(g[, cov_cols])), 3)))))
+calibration_check <- data.frame(group = calibration_check[, "group"],
+  apply(calibration_check[, cov_cols, drop = FALSE], 2, as.numeric))
+write.csv(calibration_check, file.path(out_dir, "calibration_check_v2.csv"), row.names = FALSE)
+CAL <- cal_table(hy, mondrian = TRUE)
+write.csv(transform(CAL$tab, c80 = round(c80, 2), c95 = round(c95, 2)),
+          file.path(out_dir, "calibration_factors_v2.csv"), row.names = FALSE)
+calibration <- calibration_check
 
+# Monotone piecewise-linear map of each column's deviations from its median.
 calibrate_paths <- function(paths, horizons) {
-  m <- apply(paths, 2, median)
-  c <- factor_for(CAL, horizons)
-  out <- sweep(sweep(paths, 2, m), 2, c, `*`)
-  pmin(pmax(sweep(out, 2, m, `+`), 0), 100)
+  out <- paths
+  for (j in seq_len(ncol(paths))) {
+    x <- paths[, j]
+    q <- quantile(x, c(0.025, 0.1, 0.5, 0.9, 0.975), names = FALSE)
+    f <- lookup(CAL, horizons[j], q[4] - q[2])
+    dev <- x - q[3]
+    up <- dev > 0
+    map_side <- function(d, d80, d95) {
+      d80 <- max(d80, EPS); d95 <- max(d95, d80 + EPS)
+      ifelse(d <= d80, d * f$c80,
+             f$c80 * d80 + (d - d80) * (f$c95 * d95 - f$c80 * d80) / (d95 - d80))
+    }
+    dev[up] <- map_side(dev[up], q[4] - q[3], q[5] - q[3])
+    dev[!up] <- -map_side(-dev[!up], q[3] - q[2], q[3] - q[1])
+    out[, j] <- q[3] + dev
+  }
+  pmin(pmax(out, 0), 100)
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -299,12 +357,16 @@ for (code in COUNTRIES) {
   last <- max(df$year)
   future <- (last + 1):TARGET_YEAR
   sim <- simulate_total(df, future, N_SIM, mode, vre_mode)
+  sim_raw <- sim$total
   sim$total <- calibrate_paths(sim$total, future - last)
+  tgt <- targets$target_pct[targets$country_code == code]
+  tgt <- if (length(tgt) == 1) tgt else NA_real_
+  # Cases where a probability would be meaningless (see report):
+  status <- if (!is.na(tgt) && tgt >= 99.5 && tail(df$total, 1) >= 99.5) "at ceiling" else
+    if (last < LAST_COMPLETE_YEAR - 1) sprintf("stale data (latest year %d)", last) else "ok"
   other_rule <- if (tail(df$total, 1) >= HYBRID_THRESHOLD) "ratio" else "level"
   y2030 <- sim$total[, ncol(sim$total)]
   vre2030 <- sim$vre$paths[, ncol(sim$vre$paths)]
-  tgt <- targets$target_pct[targets$country_code == code]
-  tgt <- if (length(tgt) == 1) tgt else NA_real_
   q <- function(x, p) round(unname(quantile(x, p)), 1)
   p <- sim$vre$params
   summary_rows[[code]] <- data.frame(
@@ -313,12 +375,14 @@ for (code in COUNTRIES) {
     other_last_pct = round(tail(df$other, 1), 1),
     vre_method = sim$vre$method, vre_L = round(p[["L"]], 1), vre_k = round(p[["k"]], 3),
     vre_t0 = round(p[["t0"]], 1), other_mode = other_rule,
-    calibration_factor_2030 = factor_for(CAL, TARGET_YEAR - last),
+    calibration_factor_80_2030 = round(lookup(CAL, TARGET_YEAR - last,
+      diff(quantile(sim_raw[, ncol(sim_raw)], c(0.1, 0.9))))$c80, 2),
     vre_2030_median = q(vre2030, 0.5),
     total_2030_median = q(y2030, 0.5), total_2030_p10 = q(y2030, 0.1), total_2030_p90 = q(y2030, 0.9),
     total_2030_p2_5 = q(y2030, 0.025), total_2030_p97_5 = q(y2030, 0.975),
     target_2030_pct = round(tgt, 1),
-    prob_meet_target = if (is.na(tgt)) NA_real_ else round(mean(y2030 >= tgt), 3)
+    prob_meet_target = if (is.na(tgt) || status != "ok") NA_real_ else round(mean(y2030 >= tgt), 3),
+    status = status
   )
   band <- apply(sim$total, 2, quantile, probs = c(0.025, 0.1, 0.5, 0.9, 0.975))
   fan_rows[[code]] <- data.frame(country = df$country[1], year = c(last, future),
@@ -374,9 +438,11 @@ cat("\n## Hindcast by group (renewable share at the cutoff year)\n")
 print(hc_by_group, row.names = FALSE, digits = 3)
 cat("\n## Hindcast, pilot countries\n")
 print(hc_by_country[hc_by_country$country_code %in% PILOT, ], row.names = FALSE, digits = 3)
-cat("\n## Interval calibration (hybrid model; coverage after calibration measured out of fold)\n")
-print(calibration, row.names = FALSE)
+cat("\n## Interval calibration: coverage out of fold (raw, pooled factors, Mondrian by spread tercile)\n")
+print(calibration_check, row.names = FALSE)
+cat("\n## Calibration factors (Mondrian)\n")
+print(transform(CAL$tab, c80 = round(c80, 2), c95 = round(c95, 2)), row.names = FALSE)
 cat("\n## Forecast v2 (steady VRE, hybrid other, calibrated intervals)\n")
 print(summary_tbl_all[, c("country_code", "last_year", "total_last_pct", "vre_last_pct",
                           "total_2030_median", "total_2030_p10", "total_2030_p90",
-                          "target_2030_pct", "prob_meet_target")], row.names = FALSE)
+                          "target_2030_pct", "prob_meet_target", "status")], row.names = FALSE)
