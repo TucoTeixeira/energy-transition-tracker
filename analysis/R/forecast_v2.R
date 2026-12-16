@@ -8,6 +8,8 @@
 #   * Hydro + bioenergy + other renewables ("other") is weather-driven: a linear trend over the last
 #     10 years ("trend") or the mean of the last 5 years ("level"), plus year-to-year variability
 #     resampled from the country's own history (droughts included).
+#     Or "ratio": VRE displaces the other sources in proportion (needed where renewables are
+#     already near 100%, e.g. Brazil, where wind and solar mostly displaced hydro's share).
 #   * Total = VRE + other, capped to [0, 100]. P(meet) = share of simulated 2030 values >= target.
 #   * Hindcast: fit with data up to 2015-2018, simulate the following years up to the last observed
 #     year, and score against what happened. Benchmark: OLS line over the last 5 years of the total
@@ -150,12 +152,25 @@ simulate_other <- function(year, h, future, n, mode) {
   }
 }
 
+# "ratio": wind and solar displace the other sources in proportion. The share of the non-VRE
+# remainder held by hydro/bio/other, r = other / (100 - VRE), is held at its recent level with
+# historical variability, so total = VRE + r (100 - VRE) can never exceed 100%.
+simulate_ratio <- function(df, vre_paths) {
+  r <- df$other / (100 - df$vre)
+  lvl <- tail(r, OTHER_LEVEL_YEARS)
+  dev <- tail(r, OTHER_TREND_YEARS) - mean(tail(r, OTHER_TREND_YEARS))
+  h <- ncol(vre_paths)
+  rr <- t(sapply(seq_len(nrow(vre_paths)), function(i) mean(sample(lvl, replace = TRUE)) + sample(dev, h, replace = TRUE)))
+  if (h == 1) rr <- t(rr)
+  pmin(pmax(rr, 0), 1) * (100 - pmin(vre_paths, 100))
+}
+
 simulate_total <- function(df, future, n, mode, vre_mode) {
   v <- if (vre_mode == "steady") {
     list(paths = simulate_steady(df$year, df$vre, future, n), method = "steady growth",
          params = c(L = NA, k = NA, t0 = NA))
   } else simulate_vre(df$year, df$vre, future, n)
-  o <- simulate_other(df$year, df$other, future, n, mode)
+  o <- if (mode == "ratio") simulate_ratio(df, v$paths) else simulate_other(df$year, df$other, future, n, mode)
   list(total = pmin(pmax(v$paths + o, 0), 100), vre = v)
 }
 
@@ -166,7 +181,8 @@ score <- function(paths, actual) {
   data.frame(abs_error = abs(q[2, ] - actual), covered_80 = actual >= q[1, ] & actual <= q[3, ])
 }
 
-V2_MODELS <- c("v2_logistic_level", "v2_logistic_trend", "v2_steady_level", "v2_steady_trend")
+V2_MODELS <- c("v2_logistic_level", "v2_logistic_trend", "v2_logistic_ratio",
+               "v2_steady_level", "v2_steady_trend", "v2_steady_ratio")
 hindcast_rows <- list()
 for (code in COUNTRIES) {
   df <- annual[annual$country_code == code, ]
