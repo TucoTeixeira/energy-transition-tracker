@@ -402,6 +402,37 @@ downside disappears. The hindcast period did not test this regime (in 2015–201
 grow). The *ratio* rule respects it but scores worse overall and has narrower intervals. Pending
 decision: how to treat this before the model is applied to all countries.
 
+## Forecast v2: validation on every country with a target (2026-12-16)
+
+Same hindcast on the 65 countries with a usable target and annual data (2,182 country-years;
+500 simulations per fit). Mean absolute error (p.p.) and 80% interval coverage:
+
+| Model | MAE | Coverage | MAE ≥ 70% renewables at cutoff (325) | Coverage there | MAE < 70% (1,857) | Coverage there |
+|---|---|---|---|---|---|---|
+| Linear benchmark | 7.71 | 0.56 | 6.76 | 0.69 | 7.88 | 0.54 |
+| Steady VRE + level | **5.35** | 0.59 | 4.57 | 0.80 | **5.49** | 0.56 |
+| Steady VRE + ratio | 5.45 | 0.57 | **4.32** | 0.81 | 5.64 | 0.52 |
+| Logistic VRE + level | 5.78 | 0.53 | 5.10 | 0.72 | 5.90 | 0.50 |
+| Logistic VRE + ratio | 5.80 | 0.51 | 4.43 | 0.75 | 6.04 | 0.47 |
+| Steady VRE + trend | 6.57 | 0.53 | 5.87 | 0.69 | 6.69 | 0.50 |
+| Logistic VRE + trend | 6.82 | 0.45 | 6.09 | 0.62 | 6.95 | 0.42 |
+
+**Findings.**
+
+1. Steady growth of wind and solar remains the best VRE rule across 65 countries (30% lower error than
+   the linear benchmark), confirming the pilot.
+2. For hydro/bio/other, *ratio* (proportional displacement) is best where renewables were already
+   ≥ 70% at the cutoff, and *level* is best elsewhere. The 70% split was set before the results were
+   seen. With *level* everywhere, 8 countries hit the 100% cap in 2030 (ALB, AUT, BRA, DNK, ISL, KEN,
+   LTU, NOR).
+3. **Intervals are too narrow:** the nominal 80% interval covers 59% of outcomes overall and 49% at
+   horizons of 5+ years. Probabilities computed from them would be over-confident.
+
+**Proposed next step (pending approval):** (a) hybrid rule: *ratio* when the latest renewable share
+is ≥ 70%, *level* otherwise; (b) calibrate the interval width on the hindcast errors (e.g. conformal
+or variance-inflation methods) so that the 80% interval covers about 80%, then re-validate before
+reporting probabilities for all countries.
+
 # Methods
 
 *Planned.* Change-point detection, ETS/ARIMA forecasts with 80% and 95%
