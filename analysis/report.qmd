@@ -496,8 +496,8 @@ Out-of-fold coverage (5 country folds; 2,182 country-years):
 | Wide spread (tercile 3) | 0.78 | 0.93 | **0.83** | 0.90 | 1.00 | **0.96** |
 
 Every horizon from 1 to 8+ years lies within 0.79–0.83 (80%) and 0.94–0.96 (95%). Narrow-spread
-cases need large factors at long horizons (80%: 4.5 at 5 years). These are mostly countries where
-wind and solar barely grew before the cutoff and later took off.
+cases need large factors at long horizons (80%: 4.5 at 5 years): the model was most over-confident
+where its simulated spread was smallest.
 
 **Status flags.** No probability is reported for:
 
