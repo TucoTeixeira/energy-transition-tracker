@@ -392,6 +392,13 @@ for (code in COUNTRIES) {
 }
 summary_tbl <- do.call(rbind, summary_rows)
 write.csv(summary_tbl, file.path(out_dir, "forecast_v2_summary.csv"), row.names = FALSE)
+# Year-by-year projection bands and annual history for every country (used by the website).
+fan_all <- do.call(rbind, lapply(names(fan_rows), function(k) cbind(country_code = k, fan_rows[[k]])))
+fan_all[, c("lo95", "lo80", "median", "hi80", "hi95")] <- round(fan_all[, c("lo95", "lo80", "median", "hi80", "hi95")], 2)
+write.csv(fan_all, file.path(out_dir, "forecast_v2_fan.csv"), row.names = FALSE)
+write.csv(transform(annual[, c("country_code", "country", "year", "total", "vre", "other")],
+                    total = round(total, 2), vre = round(vre, 2), other = round(other, 2)),
+          file.path(out_dir, "annual_history.csv"), row.names = FALSE)
 
 # ---------------------------------------------------------------------------------------------
 theme_report <- theme_minimal(base_size = 11) +
