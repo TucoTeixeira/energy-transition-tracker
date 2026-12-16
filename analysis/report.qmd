@@ -433,6 +433,46 @@ is ≥ 70%, *level* otherwise; (b) calibrate the interval width on the hindcast 
 or variance-inflation methods) so that the 80% interval covers about 80%, then re-validate before
 reporting probabilities for all countries.
 
+## Forecast v2: hybrid rule and calibrated intervals (2026-12-16)
+
+**Literature.** Empirical prediction intervals built from out-of-sample forecast errors (Lee &
+Scholtes, 2014, *International Journal of Forecasting* 30(2)) and split conformal prediction for
+time series, calibrated separately per horizon (Wang & Girolimetto, R package `conformalForecast`).
+With only 4 cutoffs per country, per-country sequential conformal methods are not feasible, so
+errors are pooled across the 65 countries (assumes exchangeability across countries).
+
+**Method.**
+
+- *Hybrid rule* (pre-specified): hydro/bio/other follows *ratio* when the latest renewable share
+  is ≥ 70%, *level* otherwise. Logistic and trend variants are no longer evaluated.
+- *Calibration:* for each hindcast case, score = error of the median divided by the simulated 80%
+  half-width on the side where the outcome fell. For each horizon (8+ pooled), the factor is the
+  conformal 80% quantile of the scores, forced non-decreasing. Simulated paths are stretched around
+  their median by that factor and capped to [0, 100].
+- *Honest check:* countries are split into 5 folds; factors estimated on 4 folds are tested on the
+  fifth.
+
+**Results** (2,182 country-years). The hybrid rule has the lowest error (MAE 5.30 p.p. vs 7.69 for
+the linear benchmark; 4.36 vs 4.61 for *level* in ≥ 70% systems). Calibration factors grow from
+1.05 (1 year ahead) to 2.11 (5 years, the horizon of most 2030 projections) and 3.26 (8+ years).
+Out-of-fold coverage of the 80% interval: **0.80** overall and 0.79–0.81 at every horizon (raw:
+0.60). The 95% interval reaches 0.87 (raw: 0.74), so it is still too narrow and is calibrated
+only indirectly.
+
+**Projection to 2030 (pilot).** Brazil 89.9% (80%: 82.9–96.2), P = 0.85; Canada 70.8% (61.3–76.5),
+P = 0.37; Germany 70.9% (36.9–100), P = 0.44; India 31.6% (22.6–41.2), P = 0.08. Across 65
+countries: 7 have P ≥ 0.8, 17 between 0.5 and 0.8, 20 between 0.2 and 0.5 and 21 below 0.2.
+
+**Known issues before publishing a ranking.**
+
+1. Targets of 100% in countries already at 100% (Albania, Iceland) produce meaningless probabilities
+   (about 0.5) because of the cap. They need a separate "at ceiling" status.
+2. Stale data: Ukraine's latest year is 2022 (war), so its horizon to 2030 is 8 years.
+3. One pooled factor stretches every country by the same ratio. Countries whose simulated spread is
+   already wide (Germany: 80% interval 37–100%) may become too wide. Calibration by group should be
+   checked.
+4. The 95% interval needs its own calibration.
+
 # Methods
 
 *Planned.* Change-point detection, ETS/ARIMA forecasts with 80% and 95%

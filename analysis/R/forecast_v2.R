@@ -359,7 +359,7 @@ p <- ggplot() +
   facet_wrap(~ country, ncol = 2, labeller = as_labeller(lab)) +
   coord_cartesian(ylim = c(0, 100)) +
   labs(title = "Renewable share of electricity generation: history and 2030 projection (model v2)",
-       subtitle = sprintf("Annual data. Wind + solar: %s; hydro/bio/other: %s with historical variability. Bands: 80%% and 95%%. Dashed red: 2030 target.",
+       subtitle = sprintf("Annual data. Wind + solar: %s; hydro/bio/other: %s.\nCalibrated 80%% and 95%% bands. Dashed red: 2030 target.",
                          if (vre_mode == "steady") "steady growth at recent pace" else "logistic S-curve",
                          sprintf("level, or proportional displacement if renewables >= %d%%", HYBRID_THRESHOLD)),
        x = NULL, y = "% of generation", colour = NULL,
