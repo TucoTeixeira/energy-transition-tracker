@@ -1,0 +1,20 @@
+project:
+  type: website
+  output-dir: _site
+
+website:
+  title: "Arthur Teixeira"
+  navbar:
+    left:
+      - href: index.qmd
+        text: Home
+      - text: Projects
+        menu:
+          - href: projects/energy-transition/index.qmd
+            text: "Energy transition: 2030 targets"
+
+format:
+  html:
+    theme: cosmo
+    css: styles.css
+    toc: false

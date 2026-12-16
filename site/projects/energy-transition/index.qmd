@@ -1,0 +1,137 @@
+---
+title: "Will countries hit their 2030 renewable electricity targets?"
+subtitle: "Probabilistic projections for 65 countries, from Ember's open data"
+date: 2026-12-16
+---
+
+::: {.draft-note}
+Draft for review. Numbers are real (model v2, calibrated); text and layout are not final.
+:::
+
+Many governments have set a target for the **share of their electricity that comes from
+renewable sources by 2030** (hydro, wind, solar, bioenergy). This page estimates, for each
+country, the **probability of reaching its own target**, based on how its electricity mix has
+actually changed since 2000.
+
+```{ojs}
+//| echo: false
+raw = FileAttachment("data/forecast_v2_summary.csv").csv({typed: false})
+shortName = new Map([["TZA", "Tanzania"], ["XKX", "Kosovo"], ["MDA", "Moldova"], ["VNM", "Viet Nam"]])
+num = (v) => (v === "NA" || v === "" || v == null) ? null : +v
+data = raw.map((d) => ({
+  code: d.country_code,
+  country: shortName.get(d.country_code) ?? d.country.replace(/^The /, ""),
+  lastYear: +d.last_year,
+  share: num(d.total_last_pct),
+  median: num(d.total_2030_median),
+  lo80: num(d.total_2030_p10),
+  hi80: num(d.total_2030_p90),
+  target: num(d.target_2030_pct),
+  prob: num(d.prob_meet_target),
+  status: d.status
+}))
+rated = data.filter((d) => d.prob !== null)
+pct = (v) => v === null ? "–" : `${Math.round(v * 100)}%`
+```
+
+```{ojs}
+//| echo: false
+html`<div class="kpi-row">
+  <div class="kpi"><div class="value">${rated.length}</div><div class="label">countries with a target and enough data</div></div>
+  <div class="kpi"><div class="value">${rated.filter((d) => d.prob >= 0.8).length}</div><div class="label">likely to reach it (80% chance or more)</div></div>
+  <div class="kpi"><div class="value">${rated.filter((d) => d.prob < 0.2).length}</div><div class="label">unlikely to reach it (less than 20%)</div></div>
+</div>`
+```
+
+## Ranking
+
+Each row is a country; the horizontal axis is the renewable share of electricity generation in
+2030. The **dot** is the most likely renewable share in 2030, the **bar** the
+range that contains the outcome 8 times out of 10, and the **dark tick** the government's target.
+The hollow dot is the latest observed share.
+
+```{ojs}
+//| echo: false
+viewof sortBy = Inputs.select(new Map([
+  ["Probability of reaching the target", "prob"],
+  ["Gap between projection and target", "gap"],
+  ["Country name", "name"]
+]), {label: "Sort by"})
+```
+
+```{ojs}
+//| echo: false
+sorted = {
+  const r = rated.map((d) => ({...d, gap: d.median - d.target}));
+  if (sortBy === "name") return r.sort((a, b) => a.country.localeCompare(b.country));
+  if (sortBy === "gap") return r.sort((a, b) => b.gap - a.gap);
+  return r.sort((a, b) => b.prob - a.prob || a.country.localeCompare(b.country));
+}
+legend = html`<div style="display:flex;gap:1.25rem;flex-wrap:wrap;font-size:.85rem;color:#666;margin:.25rem 0 .5rem">
+  <span><svg width="14" height="10"><circle cx="7" cy="5" r="4" fill="#257de0"/></svg> Most likely 2030 share</span>
+  <span><svg width="26" height="10"><line x1="3" x2="23" y1="5" y2="5" stroke="#b6d5f8" stroke-width="6" stroke-linecap="round"/></svg> 80% range</span>
+  <span><svg width="10" height="12"><line x1="5" x2="5" y1="0" y2="12" stroke="#191919" stroke-width="2"/></svg> 2030 target</span>
+  <span><svg width="14" height="10"><circle cx="7" cy="5" r="3" fill="white" stroke="#666" stroke-width="1.5"/></svg> Latest share</span>
+</div>`
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  width: Math.min(width, 900),
+  height: sorted.length * 17 + 60,
+  marginLeft: 130,
+  marginRight: 70,
+  x: {domain: [0, 100], label: null, grid: true, axis: "both", tickFormat: (d) => d + "%"},
+  y: {domain: sorted.map((d) => d.country), label: null, tickSize: 0},
+  style: {fontSize: "12px", color: "#191919"},
+  marks: [
+    Plot.ruleY(sorted, {y: "country", x1: "lo80", x2: "hi80", stroke: "#b6d5f8", strokeWidth: 6, strokeLinecap: "round"}),
+    Plot.dot(sorted, {y: "country", x: "share", r: 3, fill: "white", stroke: "#666666", strokeWidth: 1.5}),
+    Plot.tickX(sorted, {y: "country", x: "target", stroke: "#191919", strokeWidth: 2}),
+    Plot.dot(sorted, {y: "country", x: "median", r: 4, fill: "#257de0", stroke: "white", strokeWidth: 1}),
+    Plot.text(sorted, {y: "country", text: (d) => pct(d.prob), frameAnchor: "right", dx: 50, fill: "#191919", fontWeight: 600}),
+    Plot.tip(sorted, Plot.pointerY({
+      y: "country", x: "median",
+      title: (d) => `${d.country}\nChance of reaching the target: ${pct(d.prob)}\nTarget 2030: ${d.target}%\nMost likely 2030: ${d.median}% (80% range ${d.lo80}–${d.hi80}%)\nLatest (${d.lastYear}): ${d.share}%`
+    }))
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+unrated = data.filter((d) => d.prob === null).map((d) => d.country + " (" + d.status + ")").join(", ")
+md`*Right column: probability of reaching the 2030 target.* Not rated: ${unrated}.`
+```
+
+## Data table
+
+```{ojs}
+//| echo: false
+tableData = data.map((d) => ({...d, range80: `${d.lo80}–${d.hi80}`}))
+viewof search = Inputs.search(tableData, {placeholder: "Search a country"})
+Inputs.table(search, {
+  columns: ["country", "share", "target", "median", "range80", "prob"],
+  header: {country: "Country", share: "Latest %", target: "Target 2030 %", median: "Most likely 2030 %",
+           range80: "80% range", prob: "Chance of target"},
+  format: {prob: (v, i, rows) => v === null ? rows[i].status : pct(v)},
+  layout: "auto",
+  sort: "prob", reverse: true, rows: 15
+})
+```
+
+## How it works
+
+- **Data:** annual electricity generation by source from [Ember](https://ember-energy.org/)
+  (CC BY 4.0), 2000–2025, and 2030 targets from Ember's renewable target tracker, with
+  corrections documented in the technical report.
+- **Model:** wind and solar grow at their recent pace, following published work on how national
+  renewables grow (Jakhmola et al., 2026, *Nature Energy*). Hydro and other renewables keep their
+  level with the year-to-year swings seen in the past (droughts included); in systems that are
+  already mostly renewable, new wind and solar displace them proportionally.
+- **Checked against the past:** the model was fitted with data up to 2015–2018 and compared with
+  what actually happened up to 2025, in all 65 countries. Its ranges were then calibrated so that
+  the 80% range really contains the outcome about 80% of the time.
+- **Limits:** the projection assumes recent trends continue; it does not know about new policies,
+  auctions or crises after 2025.

@@ -30,3 +30,5 @@ site/.quarto/
 .Rproj.user/
 .Rhistory
 renv/library/
+site/_site/
+site/.quarto/

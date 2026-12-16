@@ -1,0 +1,8 @@
+---
+title: "Arthur Teixeira"
+subtitle: "Data analyst · applied statistics"
+---
+
+*Draft. The portfolio home page will be written later.*
+
+- [Will countries hit their 2030 renewable electricity targets?](projects/energy-transition/index.qmd)
