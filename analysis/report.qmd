@@ -473,6 +473,48 @@ countries: 7 have P ≥ 0.8, 17 between 0.5 and 0.8, 20 between 0.2 and 0.5 and 
    checked.
 4. The 95% interval needs its own calibration.
 
+## Forecast v2: final calibration and status flags (2026-12-16)
+
+**Mondrian calibration.** Calibrating everyone with one pooled factor gave the right *average*
+coverage but not within groups: in the out-of-fold check, the 80% interval covered 62% of outcomes
+for countries whose simulated spread was narrow and 93% for those whose spread was already wide
+(e.g. Germany). Mondrian conformal prediction (Boström et al.; Dewolf, De Baets & Waegeman, 2024,
+*Information and Inference*) calibrates separately within equal-frequency bins of the predicted
+spread. With exchangeable scores within each bin, this guarantees coverage in each bin, not just
+on average. Here, the bins are terciles of the raw 80% width at each horizon, and the 95% interval
+now has its own factor. Paths are mapped monotonically: deviations up to the raw 80% bound are
+stretched by the 80% factor, and deviations between the 80% and 95% bounds are interpolated to the
+95% factor.
+
+Out-of-fold coverage (5 country folds; 2,182 country-years):
+
+| Group | 80% raw | 80% pooled | **80% Mondrian** | 95% raw | 95% pooled | **95% Mondrian** |
+|---|---|---|---|---|---|---|
+| All | 0.60 | 0.80 | **0.81** | 0.74 | 0.95 | **0.95** |
+| Narrow spread (tercile 1) | 0.46 | 0.62 | **0.78** | 0.58 | 0.87 | **0.93** |
+| Middle (tercile 2) | 0.55 | 0.85 | **0.81** | 0.72 | 0.97 | **0.96** |
+| Wide spread (tercile 3) | 0.78 | 0.93 | **0.83** | 0.90 | 1.00 | **0.96** |
+
+Every horizon from 1 to 8+ years lies within 0.79–0.83 (80%) and 0.94–0.96 (95%). Narrow-spread
+cases need large factors at long horizons (80%: 4.5 at 5 years). These are mostly countries where
+wind and solar barely grew before the cutoff and later took off.
+
+**Status flags.** No probability is reported for:
+
+- *at ceiling*: a target ≥ 99.5% in a country already ≥ 99.5% (Albania, Iceland);
+- *stale data*: latest annual value older than `last_complete_year − 1` (Ukraine, 2022).
+
+**Result** (62 countries with a probability). 9 have P ≥ 0.8 (Brazil, Cyprus, Finland, Hungary,
+Moldova, Pakistan, Serbia, Togo, Türkiye), 14 between 0.5 and 0.8, 13 between 0.2 and 0.5, and 26
+below 0.2. Pilot: Brazil 89.9% in 2030 (80%: 83.1–96.0), P = 0.86; Canada 70.8% (61.6–76.4),
+P = 0.37; Germany 70.9% (54.5–86.0), P = 0.38; India 31.6% (22.8–41.0), P = 0.09.
+
+**Limitations of the probabilities.** They assume that the 2015–2025 relationship between the
+model's spread and its errors holds through 2030. Errors are pooled across countries, and outcomes
+inside one country (and across neighbours in the same years) are correlated, so coverage is a
+long-run average. Targets come from Ember's tracker with the corrections in DQ-06. Policy changes
+after 2025 are not modelled.
+
 # Methods
 
 *Planned.* Change-point detection, ETS/ARIMA forecasts with 80% and 95%
