@@ -12,6 +12,8 @@ website:
         menu:
           - href: projects/energy-transition/index.qmd
             text: "Energy transition: 2030 targets"
+          - href: projects/energy-transition/country.qmd
+            text: "Energy transition: country profiles"
 
 format:
   html:

@@ -11,3 +11,5 @@
 .kpi .value { font-size: 2rem; font-weight: 600; line-height: 1.1; color: #191919; }
 .kpi .label { font-size: .85rem; color: #666666; }
 .draft-note { font-size: .85rem; color: #666666; }
+.country-headline { font-size: 1.6rem; margin: 1rem 0 .5rem; border: 0; }
+.chart-note { font-size: .85rem; color: #666666; }

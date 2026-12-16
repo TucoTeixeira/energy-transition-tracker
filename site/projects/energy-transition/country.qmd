@@ -1,0 +1,117 @@
+---
+title: "Country profile"
+subtitle: "History, 2030 projection and the chance of reaching the target"
+---
+
+::: {.draft-note}
+Draft for review. Numbers are real (model v2, calibrated); text and layout are not final.
+[Back to the ranking](index.qmd)
+:::
+
+```{ojs}
+//| echo: false
+num = (v) => (v === "NA" || v === "" || v == null) ? null : +v
+shortName = new Map([["TZA", "Tanzania"], ["XKX", "Kosovo"], ["MDA", "Moldova"], ["VNM", "Viet Nam"]])
+nameOf = (code, name) => shortName.get(code) ?? name.replace(/^The /, "")
+summary = (await FileAttachment("data/forecast_v2_summary.csv").csv({typed: false})).map((d) => ({
+  code: d.country_code, country: nameOf(d.country_code, d.country), lastYear: +d.last_year,
+  share: num(d.total_last_pct), vre: num(d.vre_last_pct), other: num(d.other_last_pct),
+  median: num(d.total_2030_median), lo80: num(d.total_2030_p10), hi80: num(d.total_2030_p90),
+  target: num(d.target_2030_pct), prob: num(d.prob_meet_target), status: d.status
+})).sort((a, b) => a.country.localeCompare(b.country))
+history = (await FileAttachment("data/annual_history.csv").csv({typed: false})).map((d) => ({
+  code: d.country_code, year: +d.year, total: num(d.total), vre: num(d.vre), other: num(d.other)}))
+fan = (await FileAttachment("data/forecast_v2_fan.csv").csv({typed: false})).map((d) => ({
+  code: d.country_code, year: +d.year, lo95: num(d.lo95), lo80: num(d.lo80), median: num(d.median),
+  hi80: num(d.hi80), hi95: num(d.hi95)}))
+pct = (v) => v === null ? "–" : `${Math.round(v * 100)}%`
+fmt = (v) => v === null ? "–" : `${v.toFixed(1)}%`
+```
+
+```{ojs}
+//| echo: false
+viewof code = Inputs.select(new Map(summary.map((d) => [d.country, d.code])), {label: "Country", value: "BRA"})
+```
+
+```{ojs}
+//| echo: false
+s = summary.find((d) => d.code === code)
+h = history.filter((d) => d.code === code)
+f = fan.filter((d) => d.code === code)
+headline = s.prob === null
+  ? (s.status === "at ceiling"
+      ? `${s.country} already generates practically all its electricity from renewables, which is also its target.`
+      : `${s.country}: not rated (${s.status}).`)
+  : `${s.country} has a ${pct(s.prob)} chance of reaching its ${s.target}% target`
+html`<h2 class="country-headline">${headline}</h2>
+<div class="kpi-row">
+  <div class="kpi"><div class="value">${fmt(s.share)}</div><div class="label">renewable share in ${s.lastYear}</div></div>
+  <div class="kpi"><div class="value">${s.target === null ? "–" : s.target + "%"}</div><div class="label">government target for 2030</div></div>
+  <div class="kpi"><div class="value">${fmt(s.median)}</div><div class="label">most likely in 2030 (80% range ${s.lo80}–${s.hi80}%)</div></div>
+</div>`
+```
+
+```{ojs}
+//| echo: false
+{
+  const series = [
+    {key: "total", label: "All renewables", color: "#257de0"},
+    {key: "vre", label: "Wind + solar", color: "#f47230"},
+    {key: "other", label: "Hydro, bioenergy and other", color: "#00b894"}
+  ];
+  const lines = series.flatMap((ser) => h.map((d) => ({year: d.year, value: d[ser.key], series: ser.label, color: ser.color})));
+  const last = h[h.length - 1];
+  const ends = series.map((ser) => ({year: last.year, value: last[ser.key], label: ser.label, color: ser.color}));
+  return Plot.plot({
+    width: Math.min(width, 900), height: 420, marginRight: 24, marginTop: 30,
+    x: {domain: [2000, 2030], label: null, tickFormat: "d"},
+    y: {domain: [0, 100], label: "% of electricity generation", grid: true},
+    style: {fontSize: "12px", color: "#191919"},
+    marks: [
+      Plot.areaY(f, {x: "year", y1: "lo95", y2: "hi95", fill: "#cce3fd", fillOpacity: 0.7}),
+      Plot.areaY(f, {x: "year", y1: "lo80", y2: "hi80", fill: "#9dc8f7", fillOpacity: 0.8}),
+      Plot.line(f, {x: "year", y: "median", stroke: "#257de0", strokeWidth: 2, strokeDasharray: "4,3"}),
+      Plot.line(lines, {x: "year", y: "value", z: "series", stroke: "color", strokeWidth: 2}),
+      s.target === null ? null : Plot.ruleY([s.target], {stroke: "#191919", strokeDasharray: "6,4", strokeWidth: 1.5}),
+      s.target === null ? null : Plot.text([s.target], {x: 2000, y: (d) => d, text: (d) => `2030 target: ${d}%`, dy: -9, textAnchor: "start", fill: "#191919", stroke: "white", strokeWidth: 4, paintOrder: "stroke"}),
+      Plot.text(ends, {x: "year", y: "value", text: "label", dx: -6, dy: -9, textAnchor: "end", fill: "#191919", stroke: "white", strokeWidth: 4, paintOrder: "stroke"}),
+      Plot.tip(lines, Plot.pointer({x: "year", y: "value", title: (d) => `${d.series}, ${d.year}: ${d.value.toFixed(1)}%`})),
+      Plot.tip(f.slice(1), Plot.pointerX({x: "year", y: "median",
+        title: (d) => `Projection ${d.year}\nMost likely: ${d.median.toFixed(1)}%\n80% range: ${d.lo80.toFixed(1)}–${d.hi80.toFixed(1)}%\n95% range: ${d.lo95.toFixed(1)}–${d.hi95.toFixed(1)}%`}))
+    ]
+  });
+}
+```
+
+::: {.chart-note}
+Solid lines: observed (Ember, annual). Dashed blue line: most likely path to 2030; darker band:
+80% range; lighter band: 95% range.
+:::
+
+## Why this result
+
+```{ojs}
+//| echo: false
+{
+  const yrs = 5;
+  const past = h.find((d) => d.year === s.lastYear - yrs);
+  const last = h[h.length - 1];
+  const vrePace = past ? (last.vre - past.vre) / yrs : null;
+  const needed = s.target === null ? null : (s.target - s.share) / (2030 - s.lastYear);
+  const projected = (s.median - s.share) / (2030 - s.lastYear);
+  const p = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)} p.p. per year`;
+  const items = [];
+  if (vrePace !== null) items.push(`Wind and solar went from ${past.vre.toFixed(1)}% in ${past.year} to ${last.vre.toFixed(1)}% in ${last.year} (${p(vrePace)}). The model assumes this pace continues, with the year-to-year variation seen in the past.`);
+  items.push(`Hydro, bioenergy and other renewables supplied ${last.other.toFixed(1)}% in ${last.year}. ${s.share >= 70 ? "Because renewables already dominate, new wind and solar are assumed to displace them proportionally, the rule that fitted past data best in similar systems." : "They are assumed to stay around their recent level, with past swings such as droughts."}`);
+  if (needed !== null && s.prob !== null) {
+    items.push(needed <= 0
+      ? `The latest share is already at or above the target; the risk is a fall, for example in a dry year.`
+      : `Reaching ${s.target}% requires about ${p(needed)} from ${s.lastYear} to 2030; the most likely path gives ${p(projected)}.`);
+    items.push(`In ${pct(s.prob)} of the simulated futures the 2030 share is at or above the target.`);
+  }
+  return html`<ul>${items.map((t) => html`<li>${t}</li>`)}</ul>`;
+}
+```
+
+*Method, validation and limits: see the [ranking page](index.qmd#how-it-works) and the technical
+report.*
