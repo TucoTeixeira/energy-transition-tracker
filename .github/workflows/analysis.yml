@@ -3,6 +3,8 @@ name: Statistical analysis
 # Rebuilds the gold tables, runs the R analyses and publishes figures and tables to the
 # `analysis-output` branch (overwritten on every run; history lives in main).
 on:
+  schedule:
+    - cron: "0 9 20 * *"   # monthly, after the data pipeline (06:00); the site rebuilds at 12:00
   workflow_dispatch:
 
 permissions:
