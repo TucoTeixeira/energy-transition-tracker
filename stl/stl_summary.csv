@@ -1,0 +1,5 @@
+"country_code","country","first_month","last_month","n_months","latest_trend_pct","trend_slope_5y_pp_per_year","seasonal_amplitude_pp","peak_month","trough_month","remainder_sd_pp","strength_trend","strength_seasonal"
+"BRA","Brazil","2018-01","2026-10",106,89.75,0.2,3.87,"Apr","Nov",2.58,0.647,0.282
+"CAN","Canada","2015-01","2026-09",141,67.05,-0.69,6.43,"Feb","Aug",0.87,0.643,0.867
+"DEU","Germany","2015-01","2026-11",143,61.36,3.82,14.79,"May","Nov",3.7,0.892,0.544
+"IND","India","2019-01","2026-09",93,27.75,1.36,11.04,"Aug","Jan",1.33,0.758,0.902
